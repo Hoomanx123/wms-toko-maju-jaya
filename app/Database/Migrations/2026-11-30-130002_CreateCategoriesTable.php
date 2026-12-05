@@ -2,9 +2,9 @@
 
 namespace App\Database\Migrations;
 
-use CodeIgniter\Database\Migration;
+use App\Database\BaseMigration;
 
-class CreateCategoriesTable extends Migration
+class CreateCategoriesTable extends BaseMigration
 {
     public function up(): void
     {
@@ -17,7 +17,7 @@ class CreateCategoriesTable extends Migration
         ]);
         $this->forge->addPrimaryKey('id');
         $this->forge->addUniqueKey('name');
-        $this->forge->createTable('categories', true, ['ENGINE' => 'InnoDB']);
+        $this->forge->createTable('categories', true, $this->tableOptions());
     }
 
     public function down(): void

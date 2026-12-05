@@ -16,5 +16,51 @@
             <?= $this->renderSection('content') ?>
         </div>
     </div>
+    <script>
+        document.querySelectorAll('[data-api-auth]').forEach((form) => {
+            const feedback = form.querySelector('[data-form-feedback]');
+            const submit = form.querySelector('button[type="submit"]');
+
+            form.addEventListener('submit', async (event) => {
+                event.preventDefault();
+                feedback.className = 'alert d-none';
+                feedback.textContent = '';
+                submit.disabled = true;
+
+                try {
+                    const response = await fetch(form.action, {
+                        method: 'POST',
+                        body: new FormData(form),
+                        headers: { Accept: 'application/json' },
+                        credentials: 'same-origin',
+                    });
+                    const result = await response.json();
+
+                    if (!response.ok || result.status !== 'success') {
+                        const errors = result.errors && typeof result.errors === 'object'
+                            ? Object.values(result.errors)
+                            : [];
+                        feedback.className = 'alert alert-danger';
+                        feedback.textContent = [result.message, ...errors].filter(Boolean).join(' ');
+                        return;
+                    }
+
+                    if (form.dataset.successRedirect) {
+                        window.location.assign(form.dataset.successRedirect);
+                        return;
+                    }
+
+                    feedback.className = 'alert alert-success';
+                    feedback.textContent = result.message || 'Berhasil.';
+                    form.reset();
+                } catch {
+                    feedback.className = 'alert alert-danger';
+                    feedback.textContent = 'Tidak dapat menghubungi server. Silakan coba lagi.';
+                } finally {
+                    submit.disabled = false;
+                }
+            });
+        });
+    </script>
 </body>
 </html>

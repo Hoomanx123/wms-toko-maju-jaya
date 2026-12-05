@@ -13,25 +13,25 @@ $low_stock_items    = $low_stock_items ?? [];
 <?= $this->section('content') ?>
 <div class="row g-3 mb-4">
     <div class="col-md-3">
-        <div class="card-ui">
+        <div class="card-ui h-100">
             <div class="kpi-label">Total Jenis Barang</div>
             <div class="kpi-value"><?= esc($total_items) ?></div>
         </div>
     </div>
     <div class="col-md-3">
-        <div class="card-ui">
+        <div class="card-ui h-100">
             <div class="kpi-label">Total Stok</div>
             <div class="kpi-value"><?= esc($total_stock) ?></div>
         </div>
     </div>
     <div class="col-md-3">
-        <div class="card-ui <?= $low_stock_count > 0 ? 'kpi-warning' : '' ?>">
+        <div class="card-ui h-100 <?= $low_stock_count > 0 ? 'kpi-warning' : '' ?>">
             <div class="kpi-label">Barang Stok Menipis</div>
             <div class="kpi-value"><?= esc($low_stock_count) ?></div>
         </div>
     </div>
     <div class="col-md-3">
-        <div class="card-ui">
+        <div class="card-ui h-100">
             <div class="kpi-label">Transaksi Hari Ini</div>
             <div class="kpi-value"><?= esc($today_transactions) ?></div>
         </div>

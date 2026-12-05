@@ -5,7 +5,8 @@
 <h1 class="h4 fw-semibold mb-1">Login Toko Maju Jaya</h1>
 <p class="text-muted mb-4">Sistem Informasi Manajemen Gudang</p>
 
-<form action="<?= base_url('login') ?>" method="post">
+<form action="<?= base_url('login') ?>" method="post" data-api-auth
+      data-success-redirect="<?= esc(base_url('dashboard'), 'attr') ?>">
     <?= csrf_field() ?>
 
     <div class="mb-3">
@@ -20,6 +21,7 @@
                placeholder="********" required>
     </div>
 
+    <div class="alert d-none" role="alert" aria-live="polite" data-form-feedback></div>
     <?= $this->include('partials/alerts') ?>
 
     <button type="submit" class="btn btn-primary-ui w-100">Login</button>

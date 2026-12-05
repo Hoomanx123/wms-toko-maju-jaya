@@ -2,6 +2,8 @@
 
 namespace Config;
 
+use App\Filters\AuthFilter;
+use App\Filters\RoleFilter;
 use CodeIgniter\Config\Filters as BaseFilters;
 use CodeIgniter\Filters\Cors;
 use CodeIgniter\Filters\CSRF;
@@ -34,6 +36,9 @@ class Filters extends BaseFilters
         'forcehttps'    => ForceHTTPS::class,
         'pagecache'     => PageCache::class,
         'performance'   => PerformanceMetrics::class,
+        // Backend 1: login wajib dan pembatasan role (pemakaian: 'auth', 'role:admin')
+        'auth'          => AuthFilter::class,
+        'role'          => RoleFilter::class,
     ];
 
     /**
@@ -73,12 +78,12 @@ class Filters extends BaseFilters
     public array $globals = [
         'before' => [
             // 'honeypot',
-            // 'csrf',
+            'csrf', // semua POST wajib membawa token CSRF (lihat GET csrf)
             // 'invalidchars',
         ],
         'after' => [
             // 'honeypot',
-            // 'secureheaders',
+            'secureheaders',
         ],
     ];
 
@@ -107,4 +112,16 @@ class Filters extends BaseFilters
      * @var array<string, array<string, list<string>>>
      */
     public array $filters = [];
+
+    public function __construct()
+    {
+        parent::__construct();
+
+        // Tes fitur (PHPUnit) memanggil endpoint POST tanpa token. CSRF diuji terpisah
+        // lewat server nyata (docs/BACKEND1.md, bagian "Uji CSRF"), dan tetap aktif
+        // di development dan production.
+        if (ENVIRONMENT === 'testing') {
+            $this->globals['before'] = array_values(array_diff($this->globals['before'], ['csrf']));
+        }
+    }
 }

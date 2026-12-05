@@ -2,9 +2,9 @@
 
 namespace App\Database\Migrations;
 
-use CodeIgniter\Database\Migration;
+use App\Database\BaseMigration;
 
-class CreateUsersTable extends Migration
+class CreateUsersTable extends BaseMigration
 {
     public function up(): void
     {
@@ -19,10 +19,10 @@ class CreateUsersTable extends Migration
         ]);
         $this->forge->addPrimaryKey('id');
         $this->forge->addUniqueKey('email');
-        $this->forge->createTable('users', true, ['ENGINE' => 'InnoDB']);
+        $this->forge->createTable('users', true, $this->tableOptions());
 
         // Batasi nilai role di level database (MySQL 8.0.16+ / MariaDB 10.2+)
-        $this->db->query("ALTER TABLE users ADD CONSTRAINT chk_users_role CHECK (role IN ('admin','staff'))");
+        $this->addCheck('users', 'chk_users_role', "role IN ('admin','staff')");
     }
 
     public function down(): void

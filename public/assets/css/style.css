@@ -26,6 +26,8 @@ body {
 .app-shell { display: flex; min-height: 100vh; }
 .app-main { flex: 1; margin-left: var(--sidebar-w); min-width: 0; }
 .app-content { padding: 24px 32px; }
+.search-control { width: min(100%, 280px); }
+.filter-control { width: min(100%, 180px); }
 
 /* Sidebar */
 .sidebar {
@@ -97,3 +99,10 @@ body {
   background: #F3F4F6; padding: 24px;
 }
 .auth-card { width: 100%; max-width: 420px; padding: 32px; }
+
+@media (max-width: 768px) {
+  :root { --sidebar-w: 190px; }
+  .app-content { padding: 20px 16px; }
+  .topbar { padding: 0 16px; }
+  .topbar .user-name { display: none; }
+}

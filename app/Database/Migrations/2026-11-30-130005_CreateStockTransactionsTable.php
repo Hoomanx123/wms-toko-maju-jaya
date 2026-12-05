@@ -2,9 +2,9 @@
 
 namespace App\Database\Migrations;
 
-use CodeIgniter\Database\Migration;
+use App\Database\BaseMigration;
 
-class CreateStockTransactionsTable extends Migration
+class CreateStockTransactionsTable extends BaseMigration
 {
     public function up(): void
     {
@@ -23,10 +23,10 @@ class CreateStockTransactionsTable extends Migration
         $this->forge->addKey(['item_id', 'transaction_date'], false, false, 'idx_item_date');
         $this->forge->addForeignKey('item_id', 'items', 'id', 'CASCADE', 'RESTRICT');
         $this->forge->addForeignKey('user_id', 'users', 'id', 'CASCADE', 'RESTRICT');
-        $this->forge->createTable('stock_transactions', true, ['ENGINE' => 'InnoDB']);
+        $this->forge->createTable('stock_transactions', true, $this->tableOptions());
 
-        $this->db->query("ALTER TABLE stock_transactions ADD CONSTRAINT chk_stx_type CHECK (type IN ('in','out'))");
-        $this->db->query('ALTER TABLE stock_transactions ADD CONSTRAINT chk_stx_qty CHECK (quantity > 0)');
+        $this->addCheck('stock_transactions', 'chk_stx_type', "type IN ('in','out')");
+        $this->addCheck('stock_transactions', 'chk_stx_qty', "quantity > 0");
     }
 
     public function down(): void

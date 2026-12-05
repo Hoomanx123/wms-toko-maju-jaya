@@ -9,8 +9,11 @@ $role_text = $role === 'admin' ? 'Admin' : 'Staff Gudang';
     <div class="d-flex align-items-center gap-3">
         <span class="user-name"><?= esc(session()->get('name') ?? 'Nama Pengguna') ?></span>
         <span class="role-badge"><?= esc($role_text) ?></span>
-        <a href="<?= base_url('logout') ?>" class="btn btn-sm btn-outline-secondary">
-            <i class="bi bi-box-arrow-right"></i> Logout
-        </a>
+        <form action="<?= base_url('logout') ?>" method="post" data-api-logout>
+            <?= csrf_field() ?>
+            <button type="submit" class="btn btn-sm btn-outline-secondary">
+                <i class="bi bi-box-arrow-right"></i> Logout
+            </button>
+        </form>
     </div>
 </header>

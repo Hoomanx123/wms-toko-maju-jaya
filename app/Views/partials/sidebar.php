@@ -13,22 +13,22 @@ $is_active = static fn (string $key, string $pattern): string =>
         <a href="<?= base_url('dashboard') ?>" class="sidebar-item <?= $is_active('dashboard', 'dashboard*') ?>">
             <i class="bi bi-speedometer2"></i> Dashboard
         </a>
-        <a href="<?= base_url('items') ?>" class="sidebar-item <?= $is_active('items', 'items*') ?>">
+        <a href="<?= base_url('items/page') ?>" class="sidebar-item <?= $is_active('items', 'items*') ?>">
             <i class="bi bi-box-seam"></i> Data Barang
         </a>
-        <a href="<?= base_url('transactions') ?>" class="sidebar-item <?= $is_active('transactions', 'transactions*') ?>">
+        <a href="<?= base_url('transactions/page') ?>" class="sidebar-item <?= $is_active('transactions', 'transactions*') ?>">
             <i class="bi bi-arrow-left-right"></i> Transaksi Stok
         </a>
 
         <?php if ($role === 'admin'): ?>
             <div class="sidebar-label">Admin</div>
-            <a href="<?= base_url('categories') ?>" class="sidebar-item <?= $is_active('categories', 'categories*') ?>">
+            <a href="<?= base_url('categories/page') ?>" class="sidebar-item <?= $is_active('categories', 'categories*') ?>">
                 <i class="bi bi-tags"></i> Kategori
             </a>
-            <a href="<?= base_url('suppliers') ?>" class="sidebar-item <?= $is_active('suppliers', 'suppliers*') ?>">
+            <a href="<?= base_url('suppliers/page') ?>" class="sidebar-item <?= $is_active('suppliers', 'suppliers*') ?>">
                 <i class="bi bi-truck"></i> Supplier
             </a>
-            <a href="<?= base_url('users') ?>" class="sidebar-item <?= $is_active('users', 'users*') ?>">
+            <a href="<?= base_url('users/page') ?>" class="sidebar-item <?= $is_active('users', 'users*') ?>">
                 <i class="bi bi-people"></i> Kelola User
             </a>
         <?php endif; ?>

@@ -2,9 +2,9 @@
 
 namespace App\Database\Migrations;
 
-use CodeIgniter\Database\Migration;
+use App\Database\BaseMigration;
 
-class CreateSuppliersTable extends Migration
+class CreateSuppliersTable extends BaseMigration
 {
     public function up(): void
     {
@@ -17,7 +17,7 @@ class CreateSuppliersTable extends Migration
             'updated_at' => ['type' => 'DATETIME', 'null' => true],
         ]);
         $this->forge->addPrimaryKey('id');
-        $this->forge->createTable('suppliers', true, ['ENGINE' => 'InnoDB']);
+        $this->forge->createTable('suppliers', true, $this->tableOptions());
     }
 
     public function down(): void

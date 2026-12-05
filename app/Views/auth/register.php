@@ -5,7 +5,7 @@
 <h1 class="h4 fw-semibold mb-1">Register Akun Baru</h1>
 <p class="text-muted mb-4">Sistem Informasi Manajemen Gudang</p>
 
-<form action="<?= base_url('register') ?>" method="post">
+<form action="<?= base_url('register') ?>" method="post" data-api-auth>
     <?= csrf_field() ?>
 
     <div class="mb-3">
@@ -33,6 +33,7 @@
                placeholder="********" required>
     </div>
 
+    <div class="alert d-none" role="alert" aria-live="polite" data-form-feedback></div>
     <?= $this->include('partials/alerts') ?>
 
     <button type="submit" class="btn btn-primary-ui w-100">Register</button>
