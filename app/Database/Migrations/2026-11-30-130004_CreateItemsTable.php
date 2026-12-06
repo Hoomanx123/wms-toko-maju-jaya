@@ -2,9 +2,9 @@
 
 namespace App\Database\Migrations;
 
-use CodeIgniter\Database\Migration;
+use App\Database\BaseMigration;
 
-class CreateItemsTable extends Migration
+class CreateItemsTable extends BaseMigration
 {
     public function up(): void
     {
@@ -26,10 +26,10 @@ class CreateItemsTable extends Migration
         $this->forge->addUniqueKey('code');
         $this->forge->addForeignKey('category_id', 'categories', 'id', 'CASCADE', 'RESTRICT');
         $this->forge->addForeignKey('supplier_id', 'suppliers', 'id', 'CASCADE', 'RESTRICT');
-        $this->forge->createTable('items', true, ['ENGINE' => 'InnoDB']);
+        $this->forge->createTable('items', true, $this->tableOptions());
 
         // Stok tidak boleh minus, bahkan jika ada bug di lapisan aplikasi
-        $this->db->query('ALTER TABLE items ADD CONSTRAINT chk_items_stock CHECK (stock >= 0 AND min_stock >= 0)');
+        $this->addCheck('items', 'chk_items_stock', "stock >= 0 AND min_stock >= 0");
     }
 
     public function down(): void

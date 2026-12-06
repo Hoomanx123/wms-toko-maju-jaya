@@ -70,8 +70,11 @@ class Security extends BaseConfig
      * --------------------------------------------------------------------------
      *
      * Regenerate CSRF Token on every submission.
+     *
+     * false: token tetap valid selama berlaku, sehingga beberapa request AJAX
+     * atau beberapa tab tidak saling membatalkan.
      */
-    public bool $regenerate = true;
+    public bool $regenerate = false;
 
     /**
      * --------------------------------------------------------------------------
@@ -82,5 +85,6 @@ class Security extends BaseConfig
      *
      * @see https://codeigniter4.github.io/userguide/libraries/security.html#redirection-on-failure
      */
-    public bool $redirect = (ENVIRONMENT === 'production');
+    // false: gagal CSRF membalas 403 (bukan redirect) karena aplikasi ini berbasis respons JSON
+    public bool $redirect = false;
 }
