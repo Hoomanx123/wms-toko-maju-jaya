@@ -8,7 +8,7 @@
     <title><?= esc($title ?? 'Dashboard') ?> | Toko Maju Jaya</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,500..800&family=Public+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/atropos@2.0.2/atropos.min.css" rel="stylesheet">
@@ -18,16 +18,18 @@
     <link href="<?= base_url('assets/css/style.css') ?>" rel="stylesheet">
     <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.8/dist/cdn.min.js"></script>
 </head>
-<body class="tw-m-0 tw-bg-[#F8FAFC] tw-font-['Plus_Jakarta_Sans',sans-serif]">
-    <div class="app-shell tw-flex tw-min-h-screen tw-w-full" x-data="{ sidebarOpen: false }" @keydown.escape.window="sidebarOpen = false">
-        <div class="app-overlay tw-fixed tw-inset-0 tw-z-20 tw-bg-slate-950/45 tw-backdrop-blur-xs lg:tw-hidden" x-cloak x-show="sidebarOpen" x-transition.opacity @click="sidebarOpen = false"></div>
+<body>
+    <div class="nav-progress" data-nav-progress aria-hidden="true"></div>
+
+    <div class="app-shell" x-data="{ sidebarOpen: false }" @keydown.escape.window="sidebarOpen = false">
+        <div class="app-overlay" x-cloak x-show="sidebarOpen" x-transition.opacity @click="sidebarOpen = false"></div>
 
         <?= $this->include('partials/sidebar') ?>
 
-        <div class="app-main tw-flex tw-min-w-0 tw-flex-1 tw-flex-col">
+        <div class="app-main">
             <?= $this->include('partials/topbar') ?>
 
-            <main class="app-content tw-mx-auto tw-w-full tw-max-w-[1440px] tw-flex-1 tw-px-6 tw-py-6 lg:tw-px-8">
+            <main class="app-content">
                 <div data-flash-source><?= $this->include('partials/alerts') ?></div>
                 <div class="alert d-none" role="alert" aria-live="polite" data-global-feedback></div>
                 <?= $this->renderSection('content') ?>
@@ -44,6 +46,7 @@
     <script src="https://cdn.jsdelivr.net/npm/notyf@3.10.0/notyf.min.js"></script>
     <script src="<?= base_url('assets/js/app.js') ?>" defer></script>
     <script src="<?= base_url('assets/js/ui.js') ?>" defer></script>
+    <script src="<?= base_url('assets/js/shell.js') ?>" defer></script>
     <?= $this->renderSection('scripts') ?>
     <script>
         document.addEventListener('show.bs.modal', (e) => {
