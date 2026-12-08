@@ -29,6 +29,7 @@
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-in: cubic-bezier(0.7, 0, 0.84, 0);
   --ease-expo: var(--ease-out); /* nama lama, tetap dipakai */
+  --ease-spring: cubic-bezier(0.34, 1.35, 0.64, 1); /* overshoot kecil: hanya untuk modal & efek yang diminta eksplisit */
   --sidebar-width: 252px;
 
   /* Nama lama, tetap dipakai halaman lain */
@@ -399,17 +400,6 @@ html.lenis, html.lenis body { height: auto; }
 .field-wrap .form-control, .field-wrap .form-select { padding-left: 36px; }
 
 @keyframes rowIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
-[data-ui-page] [data-table-body] tr { animation: rowIn var(--motion-200) var(--ease-out) both; }
-[data-ui-page] [data-table-body] tr:nth-child(1) { animation-delay: 0.00s; }
-[data-ui-page] [data-table-body] tr:nth-child(2) { animation-delay: 0.03s; }
-[data-ui-page] [data-table-body] tr:nth-child(3) { animation-delay: 0.06s; }
-[data-ui-page] [data-table-body] tr:nth-child(4) { animation-delay: 0.09s; }
-[data-ui-page] [data-table-body] tr:nth-child(5) { animation-delay: 0.12s; }
-[data-ui-page] [data-table-body] tr:nth-child(6) { animation-delay: 0.15s; }
-[data-ui-page] [data-table-body] tr:nth-child(7) { animation-delay: 0.18s; }
-[data-ui-page] [data-table-body] tr:nth-child(8) { animation-delay: 0.20s; }
-[data-ui-page] [data-table-body] tr:nth-child(9) { animation-delay: 0.20s; }
-[data-ui-page] [data-table-body] tr:nth-child(n+10) { animation-delay: 0.20s; }
 
 .icon-btn {
   position: relative; display: inline-grid; place-items: center; width: 32px; height: 32px; margin-right: 6px; padding: 0;
@@ -567,11 +557,14 @@ html.lenis, html.lenis body { height: auto; }
 }
 
 /* ===== 8. Modal ===== */
-.modal.fade .modal-dialog { transform: translateY(8px); opacity: 0; transition: transform var(--motion-200) var(--ease-out), opacity var(--motion-200) var(--ease-out); }
+.modal.fade .modal-dialog { transform: scale(0.92); opacity: 0; transition: transform var(--motion-300) var(--ease-spring), opacity var(--motion-200) var(--ease-out); }
 .modal.show .modal-dialog { transform: none; opacity: 1; }
 /* Keluar lebih cepat dan ease-in; Esc tetap langsung diproses Bootstrap */
-.modal.fade:not(.show) .modal-dialog { transition-duration: var(--motion-150); transition-timing-function: var(--ease-in); }
-.modal.fade, .modal-backdrop.fade { transition: opacity var(--motion-150) ease; }
+.modal.fade:not(.show) .modal-dialog { transition: transform var(--motion-150) var(--ease-in), opacity var(--motion-150) var(--ease-in); }
+.modal.fade { transition: opacity var(--motion-150) ease; }
+/* Backdrop (blur statis) memudar masuk sinkron dengan dialog */
+.modal-backdrop.fade { transition: opacity var(--motion-300) var(--ease-out); }
+.modal-backdrop.fade:not(.show) { transition-duration: var(--motion-150); transition-timing-function: var(--ease-in); }
 .modal-backdrop { --bs-backdrop-bg: var(--ink); }
 .modal-backdrop.show { --bs-backdrop-opacity: 0.45; backdrop-filter: blur(3px); }
 .modal-title { font-weight: 700; letter-spacing: -0.01em; }
@@ -679,5 +672,90 @@ html.lenis, html.lenis body { height: auto; }
 /* Headline login dipecah per kata oleh Splitting (dipanggil di ui.js), 30ms per kata */
 .auth-headline.splitting { animation: none; }
 .auth-headline .word { display: inline-block; animation: fadeUp var(--motion-300) var(--ease-out) both; animation-delay: calc(var(--word-index, 0) * 30ms + 100ms); }
+/* ===== 11. Animasi halaman master data (Barang, Transaksi, Kategori, Supplier, User) =====
+   Durasi/easing mengikuti token skill motion & transitions. Pengecualian terdokumentasi (diminta eksplisit):
+   - overshoot kecil (--ease-spring) pada modal, slide-up masuk (GSAP back.out), dan tactile release
+   - blur-to-sharp (filter) hanya saat halaman masuk; di-clear GSAP setelah selesai
+   - denyut peringatan stok menipis (loop 2s, hanya cincin: transform + opacity)
+   - highlight baris setelah simpan (1,2s) dan getar ikon dialog hapus */
+.page-heading .word, .page-heading .char { display: inline-block; }
 
+/* Atropos: lapisan 3D tidak boleh menangkap klik (kalau tidak, separuh kartu yang miring menjauh jadi tidak bisa diklik) */
+.atropos, .atropos-scale, .atropos-rotate { pointer-events: none; }
+.atropos-inner { pointer-events: auto; }
+
+/* Spotlight kursor pada kartu utama */
+.fx-card .table-responsive { background: transparent; }
+@media (hover: hover) {
+  .fx-card { background-image: radial-gradient(360px circle at var(--mx, -400px) var(--my, -400px), rgba(37, 99, 235, 0.07), transparent 65%); }
+}
+
+/* Baris tabel: gelombang dari kiri (<=30ms per baris, maksimal 6 langkah) */
+@keyframes rowWave { from { opacity: 0; transform: translateX(-14px); } }
+[data-ui-page] [data-table-body] tr { animation: rowWave var(--motion-300) var(--ease-out) both; animation-delay: calc(min(var(--i, 0), 6) * 30ms); }
+
+/* Aksen kiri yang memanjang saat baris di-hover */
+[data-ui-page] .table-ui tbody td { position: relative; }
+[data-ui-page] .table-ui tbody tr:hover td:first-child { box-shadow: none; }
+[data-ui-page] .table-ui tbody td:first-child::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--cobalt); transform: scaleY(0); transform-origin: top; transition: transform var(--motion-200) var(--ease-out); }
+[data-ui-page] .table-ui tbody tr:hover td:first-child::before { transform: scaleY(1); }
+[data-ui-page] .table-ui tbody td[colspan]::before { display: none; }
+
+/* Highlight baris setelah tambah/ubah, lalu menetap */
+@keyframes rowFlash { 0% { opacity: 0; } 20% { opacity: 1; } 100% { opacity: 0; } }
+.fx-flash > td::after { content: ''; position: absolute; inset: 0; background: rgba(37, 99, 235, 0.16); opacity: 0; pointer-events: none; animation: rowFlash 1.2s var(--ease-out) both; }
+
+/* Data Barang: badge stok menipis pop + cincin denyut */
+@keyframes ringPulse { 0% { opacity: 0.5; transform: scale(1); } 70%, 100% { opacity: 0; transform: scale(1.3, 1.55); } }
+[data-ui-page="items"] .pill-low { position: relative; animation: popIn var(--motion-200) var(--ease-spring) both; animation-delay: calc(min(var(--i, 0), 6) * 30ms + 150ms); }
+[data-ui-page="items"] .pill-low.pill-pulse::before { animation: none; }
+[data-ui-page="items"] .pill-low::after { content: ''; position: absolute; inset: -1px; border: 1px solid var(--red); border-radius: inherit; opacity: 0; pointer-events: none; animation: ringPulse 2s var(--ease-out) infinite; animation-delay: calc(min(var(--i, 0), 6) * 30ms + 600ms); }
+
+/* Transaksi: pill filter, panah badge */
+.fx-seg { height: 38px; }
+.fx-seg button { padding: 0 16px; }
+.fx-arrow { width: 12px; height: 12px; flex: none; }
+.pill-has-arrow::before { display: none; }
+@keyframes nudgeDown { 45% { transform: translateY(3px); } }
+@keyframes nudgeUp { 45% { transform: translate(2px, -2px); } }
+[data-ui-page] tr:hover .pill-in .fx-arrow { animation: nudgeDown var(--motion-300) var(--ease-out); }
+[data-ui-page] tr:hover .pill-out .fx-arrow { animation: nudgeUp var(--motion-300) var(--ease-out); }
+
+/* Tombol: magnetic + tactile release */
+@keyframes fxRelease { 0% { transform: scale(0.94); } 55% { transform: scale(1.03); } 100% { transform: scale(1); } }
+.fx-release { animation: fxRelease var(--motion-300) var(--ease-spring); }
+.fx-magnet { translate: var(--tx, 0) var(--ty, 0); transition: translate var(--motion-150) var(--ease-out), transform var(--motion-150) var(--ease-out), background-color var(--motion-150) ease; }
+.fx-magnet:active { transform: scale(0.96); }
+
+/* Kategori & Supplier: ikon baris */
+.fx-name { display: inline-flex; align-items: center; gap: 8px; }
+.fx-row-icon { width: 16px; height: 16px; flex: none; color: var(--muted); transition: color var(--motion-150) ease; }
+@keyframes microBounce { 40% { transform: translateY(-4px); } }
+[data-ui-page] tr:hover .fx-row-icon { color: var(--cobalt); animation: microBounce var(--motion-300) var(--ease-out); }
+
+/* Kelola User: kilau badge role, umpan balik ubah role, tombol hapus */
+@keyframes shineSweep { from { transform: translateX(-160%) skewX(-20deg); } to { transform: translateX(380%) skewX(-20deg); } }
+@keyframes shineHover { from { transform: translateX(-160%) skewX(-20deg); } to { transform: translateX(380%) skewX(-20deg); } }
+.fx-role { position: relative; display: inline-block; overflow: hidden; border-radius: 999px; vertical-align: middle; }
+.fx-role::after { content: ''; position: absolute; top: 0; bottom: 0; left: 0; width: 40%; pointer-events: none; background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.6), transparent); transform: translateX(-160%) skewX(-20deg); animation: shineSweep var(--motion-300) var(--ease-out) both; animation-delay: calc(min(var(--i, 0), 6) * 30ms + 250ms); }
+.fx-role:hover::after { animation: shineHover var(--motion-300) var(--ease-out); }
+@keyframes fxPop { 0% { transform: scale(0.95); } 55% { transform: scale(1.05); } 100% { transform: scale(1); } }
+.fx-role.is-confirm { animation: fxPop var(--motion-300) var(--ease-spring); }
+@keyframes wiggle { 25% { transform: rotate(-10deg); } 55% { transform: rotate(8deg); } 80% { transform: rotate(-4deg); } }
+.icon-btn-danger:hover svg { animation: wiggle var(--motion-300) var(--ease-out); }
+
+/* Dialog konfirmasi hapus */
+.fx-confirm .modal-dialog { max-width: 340px; }
+.fx-confirm .modal-body { padding: 24px 24px 8px; text-align: center; }
+.fx-confirm-icon { display: grid; place-items: center; width: 48px; height: 48px; margin: 0 auto 14px; border: 1px solid #FECACA; border-radius: 50%; background: #FEF2F2; color: var(--red); }
+.fx-confirm-icon svg { width: 22px; height: 22px; }
+.fx-confirm-title { margin: 0 0 6px; font-family: var(--font-display); font-stretch: 90%; font-size: 18px; font-weight: 700; letter-spacing: -0.01em; }
+.fx-confirm-text { margin: 0; font-size: 13.5px; line-height: 1.5; color: var(--muted); }
+.fx-confirm .modal-footer { justify-content: center; gap: 8px; padding: 12px 24px 24px; border-top: 0; }
+.fx-confirm .modal-footer .btn { min-width: 96px; margin: 0; }
+.fx-confirm .btn-danger { --bs-btn-bg: var(--red); --bs-btn-border-color: var(--red); --bs-btn-hover-bg: #B42318; --bs-btn-hover-border-color: #B42318; --bs-btn-active-bg: #912018; --bs-btn-active-border-color: #912018; --bs-btn-disabled-bg: var(--red); --bs-btn-disabled-border-color: var(--red); transition: opacity var(--motion-150) ease; }
+.fx-confirm .btn-danger:disabled { opacity: 0.45; }
+@keyframes shake { 0%, 100% { transform: translateX(0) rotate(0); } 20% { transform: translateX(-3px) rotate(-5deg); } 40% { transform: translateX(3px) rotate(5deg); } 60% { transform: translateX(-2px) rotate(-3deg); } 80% { transform: translateX(2px) rotate(3deg); } }
+.fx-confirm-icon.is-shaking { animation: shake var(--motion-300) var(--ease-out) 0.2s both; }
+.fx-confirm.show .modal-body { overflow: visible !important; max-height: none !important; }
 

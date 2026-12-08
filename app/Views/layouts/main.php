@@ -43,11 +43,13 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/ScrollTrigger.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/lenis@1.1.18/dist/lenis.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/atropos@2.0.2/atropos.min.js"></script>
+    <script src="https://unpkg.com/splitting@1.0.6/dist/splitting.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/notyf@3.10.0/notyf.min.js"></script>
     <script src="<?= base_url('assets/js/app.js') ?>" defer></script>
     <script src="<?= base_url('assets/js/ui.js') ?>" defer></script>
     <script src="<?= base_url('assets/js/shell.js') ?>" defer></script>
     <?= $this->renderSection('scripts') ?>
+    <script src="<?= base_url('assets/js/page-fx.js') ?>" defer></script>
     <script>
         document.addEventListener('show.bs.modal', (e) => {
             document.documentElement.classList.add('lenis-stopped');
