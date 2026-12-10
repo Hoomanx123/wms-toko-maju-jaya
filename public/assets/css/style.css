@@ -759,3 +759,101 @@ html.lenis, html.lenis body { height: auto; }
 .fx-confirm-icon.is-shaking { animation: shake var(--motion-300) var(--ease-out) 0.2s both; }
 .fx-confirm.show .modal-body { overflow: visible !important; max-height: none !important; }
 
+/* ===== 12. Responsif ===== */
+/* Tinggi layar HP (bar alamat browser naik-turun): pakai dvh bila didukung */
+@supports (height: 100dvh) {
+  .auth-shell, .app-shell { min-height: 100dvh; }
+  .sidebar { height: 100dvh; }
+}
+
+/* Siluet gudang di latar halaman login & register */
+@keyframes silhouetteIn { from { opacity: 0; transform: translateY(12px); } }
+.auth-main { position: relative; overflow: hidden; }
+.auth-wrap { position: relative; z-index: 1; }
+.auth-silhouette {
+  position: absolute; left: 0; right: 0; bottom: 0; width: 100%; height: clamp(180px, 44vh, 420px);
+  color: var(--ink); opacity: 0.08; pointer-events: none;
+  -webkit-mask-image: linear-gradient(to top, #000 55%, transparent); mask-image: linear-gradient(to top, #000 55%, transparent);
+  animation: silhouetteIn var(--motion-300) var(--ease-out) 0.1s both;
+}
+
+/* Tablet & HP */
+@media (max-width: 767.98px) {
+  .auth-main { padding: 16px; }
+  .auth-card { padding: 28px 22px; }
+  .auth-title { font-size: 26px; }
+  .page-heading { font-size: 26px; }
+  /* iOS memperbesar layar otomatis bila font input < 16px */
+  .f-input, .form-control, .form-select { font-size: 16px; }
+  /* Tabel: kolom tidak dipecah per huruf; tabel bergulir ke samping di dalam kartu */
+  .table-ui th, .table-ui td { white-space: nowrap; }
+  .table-responsive { -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; }
+  /* Padding panel dashboard lebih rapat */
+  .panel-head, .alert-head { padding-left: 18px; padding-right: 18px; }
+  .reorder, .ledger-row, .flow-wrap, .alert-foot, .panel-foot { padding-left: 18px; padding-right: 18px; }
+}
+@media (max-width: 419.98px) {
+  .crumb > span, .crumb > svg { display: none; }   /* sisakan judul halaman saja */
+  .topbar { padding: 0 16px; }
+  .app-content { padding-left: 16px; padding-right: 16px; }
+}
+
+/* Modal di HP: sisakan jarak kiri-kanan (aturan global memakai margin auto) */
+@media (max-width: 575.98px) {
+  .modal.show .modal-dialog { margin: 1rem !important; }
+}
+
+/* Layar sentuh atau layar kecil: target sentuh minimal 40px */
+@media (pointer: coarse), (max-width: 767.98px) {
+  .menu-toggle, .icon-btn, .icon-action { width: 40px; height: 40px; }
+  .btn-logout, .btn-soft { height: 40px; }
+  .pager-btn { min-height: 40px; padding-left: 14px; padding-right: 14px; }
+  .seg button, .fx-seg button { min-height: 40px; padding: 0 16px; }
+  .fx-seg { height: auto; }
+  .f-toggle { width: 40px; height: 40px; margin-top: -20px; right: 2px; }
+  .user-role { min-height: 40px; }
+  .btn-primary-ui, .cta-btn { min-height: 44px; }
+  .link-arrow { padding-top: 10px; padding-bottom: 10px; }
+  .auth-switch a { position: relative; }
+  .auth-switch a::after { content: ''; position: absolute; inset: -12px -8px; }   /* area sentuh tak terlihat */
+}
+/* ===== 13. Gradien biru & nuansa baja (steel) ===== */
+:root { --blue-grad: linear-gradient(135deg, #60A5FA 0%, #2563EB 48%, #1D4ED8 100%); }
+
+/* Sidebar: latar bergradien lembut, cahaya biru dari kiri atas, rona baja di kanan bawah */
+.sidebar {
+  background-color: #0B1224;
+  background-image:
+    radial-gradient(120% 45% at 0% 0%, rgba(59, 130, 246, 0.22), transparent 62%),
+    radial-gradient(90% 40% at 100% 100%, rgba(148, 163, 184, 0.10), transparent 70%),
+    linear-gradient(180deg, #111C33 0%, #0B1224 55%, #090F1E 100%);
+  border-right-color: rgba(148, 163, 184, 0.14);
+}
+.brand-mark {
+  background-image: var(--blue-grad);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), inset 0 -6px 10px rgba(29, 78, 216, 0.45), 0 6px 14px -6px rgba(37, 99, 235, 0.65);
+}
+.nav-link.is-active {
+  background: linear-gradient(90deg, rgba(96, 165, 250, 0.30) 0%, rgba(37, 99, 235, 0.14) 55%, rgba(37, 99, 235, 0.04) 100%);
+  box-shadow: inset 0 0 0 1px rgba(147, 197, 253, 0.16);
+}
+.nav-link.is-active::before { background: linear-gradient(180deg, #BFDBFE, #3B82F6); }
+.side-user { background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.03)); }
+.side-avatar { background-image: linear-gradient(135deg, #3B6FE0, #1E3A8A); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2); }
+
+/* Panel kiri login & register */
+.auth-panel {
+  background-color: #070B14;
+  background-image:
+    radial-gradient(65% 50% at 8% 6%, rgba(59, 130, 246, 0.40), transparent 62%),
+    radial-gradient(60% 45% at 100% 100%, rgba(30, 64, 175, 0.38), transparent 65%),
+    radial-gradient(45% 35% at 72% 38%, rgba(148, 163, 184, 0.10), transparent 72%),
+    linear-gradient(160deg, #0E1A33 0%, #0A101D 45%, #070A12 100%);
+  border-right-color: rgba(148, 163, 184, 0.16);
+}
+.auth-mark { background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.04)); }
+
+/* OPSIONAL: tombol biru utama ikut bergradien (halaman master data & dashboard) */
+.btn-primary-ui { background-image: linear-gradient(180deg, #3B82F6 0%, #2563EB 55%, #1D4ED8 100%); }
+.btn-primary-ui:hover { background-image: linear-gradient(180deg, #2563EB 0%, #1D4ED8 60%, #1E40AF 100%); }
+
