@@ -11,8 +11,8 @@ $active_menu = $active_menu ?? 'categories';
             <h2 class="page-heading">Kategori Barang</h2>
             <p class="page-sub"><span class="num" data-total>–</span> kategori terdaftar</p>
         </div>
-        <button type="button" class="btn btn-primary-ui cta-btn" data-action="add">
-            <i data-lucide="plus"></i> Tambah Kategori
+        <button type="button" class="btn-soft" data-action="add">
+            <i data-lucide="plus"></i> Tambah Kategori   <!-- atau: Tambah Supplier -->
         </button>
     </div>
 

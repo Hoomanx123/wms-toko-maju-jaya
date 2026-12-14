@@ -13,16 +13,6 @@
 
   /* ---------- 1. Kartu utama: tilt (form transaksi) + spotlight kursor ---------- */
   const formCard = root.querySelector('[data-transaction-form]')?.closest('.tw-rounded-xl');
-  if (formCard && Atropos) {
-    const wrap = document.createElement('div');
-    wrap.className = 'atropos';
-    wrap.innerHTML = '<div class="atropos-scale"><div class="atropos-rotate"><div class="atropos-inner"></div></div></div>';
-    formCard.replaceWith(wrap);
-    wrap.querySelector('.atropos-inner').append(formCard);
-    if (window.matchMedia('(hover: hover)').matches) {
-      Atropos({ el: wrap, rotateXMax: 4, rotateYMax: 4, activeOffset: 8, shadow: false, highlight: false });
-    }
-  }
 
   root.querySelectorAll('.tw-rounded-xl.tw-border').forEach((card) => {
     let raf = 0;
@@ -181,21 +171,9 @@
     }
   }
 
-  /* ---------- 5. Tombol: magnetic + tactile press ---------- */
-  root.querySelectorAll('[data-transaction-form] button[type="submit"], .cta-btn[data-action="add"]').forEach((btn) => {
-    btn.classList.add('fx-magnet');
-    btn.addEventListener('pointermove', (e) => {
-      const r = btn.getBoundingClientRect();
-      const max = Math.min(6, r.width * 0.05);
-      const dx = (e.clientX - (r.left + r.width / 2)) / (r.width / 2);
-      const dy = (e.clientY - (r.top + r.height / 2)) / (r.height / 2);
-      btn.style.setProperty('--tx', `${(dx * max).toFixed(2)}px`);
-      btn.style.setProperty('--ty', `${(dy * max).toFixed(2)}px`);
-    });
-    btn.addEventListener('pointerleave', () => { btn.style.removeProperty('--tx'); btn.style.removeProperty('--ty'); });
-  });
+    /* ---------- 5. Tombol: tactile press saat diklik (tidak bergerak mengikuti kursor) ---------- */
   root.addEventListener('pointerup', (e) => {
-    const btn = e.target.closest('.fx-magnet, .icon-btn, .pager-btn');
+    const btn = e.target.closest('[data-transaction-form] button[type="submit"], .icon-btn, .pager-btn');
     if (!btn) return;
     btn.classList.remove('fx-release');
     void btn.offsetWidth;

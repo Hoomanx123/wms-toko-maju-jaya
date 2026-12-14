@@ -29,12 +29,7 @@
     return payload.data;
   }
 
-  // ---- 3D tilt (Atropos) pada panel ringkasan ----
-  if (window.Atropos && !reduce && !window.matchMedia('(hover: none)').matches) {
-    root.querySelectorAll('.atropos').forEach((el) => {
-      window.Atropos({ el, rotateXMax: 6, rotateYMax: 6, activeOffset: 14, shadow: false, highlight: false });
-    });
-  }
+  
 
   // ---- Sapaan & tanggal (jam perangkat pengguna) ----
   const greetEl = root.querySelector('[data-greeting]');

@@ -11,9 +11,9 @@ $active_menu = $active_menu ?? 'suppliers';
             <h2 class="page-heading">Supplier</h2>
             <p class="page-sub"><span class="num" data-total>–</span> supplier terdaftar</p>
         </div>
-        <button type="button" class="btn btn-primary-ui cta-btn" data-action="add">
-            <i data-lucide="plus"></i> Tambah Supplier
-        </button>
+        <button type="button" class="btn-soft" data-action="add">
+    <i data-lucide="plus"></i> Tambah Supplier   <!-- atau: Tambah Supplier -->
+</button>
     </div>
 
     <div class="field-wrap tw-w-fit">

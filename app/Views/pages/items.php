@@ -13,7 +13,7 @@ $isAdmin     = session()->get('role') === 'admin';
             <p class="page-sub"><span class="num" data-total>–</span> barang terdaftar</p>
         </div>
         <?php if ($isAdmin): ?>
-            <button type="button" class="btn btn-primary-ui cta-btn" data-action="add">
+            <button type="button" class="btn-soft" data-action="add">
                 <i data-lucide="plus"></i> Tambah Barang
             </button>
         <?php endif; ?>
