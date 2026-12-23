@@ -1233,7 +1233,7 @@
 }
 
 .brand-lockup-dark .brand-wordmark-sub {
-  color: #64748B;
+  color: #526074;
 }
 
 .brand-lockup-lg .brand-mark-img {
@@ -1346,6 +1346,18 @@
   padding: var(--space-4) var(--space-card-pad-lg);
   color: var(--muted);
   font-size: 13px;
+}
+
+.expiry-head-icon {
+  color: var(--tone-amber-text);
+}
+
+.expiry-head-icon.is-expired {
+  color: var(--tone-red-text);
+}
+
+.wms-val-green {
+  color: var(--tone-green-text);
 }
 
 .expiry-list {

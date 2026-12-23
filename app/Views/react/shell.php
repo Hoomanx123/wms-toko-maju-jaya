@@ -49,6 +49,7 @@ $bootstrap = [
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="app-base-url" content="<?= esc($baseUrl, 'attr') ?>">
     <title><?= esc($pageTitle) ?> — Maju Jaya WMS</title>
+    <meta name="description" content="Sistem informasi manajemen gudang Toko Maju Jaya untuk memantau stok barang, transaksi masuk dan keluar, peringatan stok menipis, tanggal kadaluarsa, serta laporan inventaris.">
     <meta name="theme-color" content="#0F172A">
     <link rel="icon" type="image/svg+xml" href="<?= esc(base_url('favicon.svg'), 'attr') ?>">
     <link rel="icon" type="image/png" sizes="32x32" href="<?= esc(base_url('favicon-32x32.png'), 'attr') ?>">

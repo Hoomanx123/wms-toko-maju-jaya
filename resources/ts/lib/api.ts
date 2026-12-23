@@ -81,7 +81,7 @@ const notyfInstance = new Notyf({
   dismissible: true,
   position: { x: 'right', y: 'top' },
   types: [
-    { type: 'success', background: '#059669' },
+    { type: 'success', background: '#047857' },
     { type: 'error', background: '#DC2626' },
   ],
 });

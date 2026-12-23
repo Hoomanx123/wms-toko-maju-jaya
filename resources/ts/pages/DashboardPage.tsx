@@ -472,7 +472,7 @@ export function DashboardPage({
         <div className="panel-head">
           <div>
             <h2 className="panel-title d-flex align-items-center gap-2" id="expiry-title">
-              <CalendarClock size={17} strokeWidth={1.75} className={expiredCount > 0 ? 'text-danger' : 'text-warning'} />
+              <CalendarClock size={17} strokeWidth={1.75} className={expiredCount > 0 ? 'expiry-head-icon is-expired' : 'expiry-head-icon'} />
               <span>Peringatan kadaluarsa</span>
             </h2>
             <p className="panel-sub">Barang yang sudah kadaluarsa atau akan jatuh tempo dalam 30 hari</p>
@@ -551,7 +551,7 @@ export function DashboardPage({
                     {formatMoney(summary.total_inventory_value ?? 0)}
                   </strong>{' '}
                   · Potensi jual{' '}
-                  <strong className="num text-success">
+                  <strong className="num wms-val-green">
                     {formatMoney(summary.total_potential_revenue ?? 0)}
                   </strong>
                 </>
