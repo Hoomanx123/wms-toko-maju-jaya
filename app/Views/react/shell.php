@@ -56,7 +56,7 @@ $bootstrap = [
     <link rel="apple-touch-icon" sizes="180x180" href="<?= esc(base_url('apple-touch-icon.png'), 'attr') ?>">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,500..800&family=Public+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..100,500..800&family=Public+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
     <?= vite_assets('resources/ts/main.tsx') ?>
 </head>
 <body>

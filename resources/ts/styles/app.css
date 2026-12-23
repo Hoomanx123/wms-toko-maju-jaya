@@ -455,12 +455,18 @@
 
 /* Dashboard live clock */
 .dash-clock {
+  line-height: 1.4;
+  min-height: 19px;
   font-variant-numeric: tabular-nums;
 }
 
 .dash-clock-time {
+  display: inline-block;
+  min-width: 9.5ch;
+  line-height: 1.4;
   color: var(--text-secondary);
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
