@@ -215,6 +215,10 @@ final class TransactionsTest extends GudangFeatureTestCase
         $this->assertSame(2, $count(['date_to' => '2026-11-25']));
         $this->assertSame(1, $count(['date_from' => '2026-11-21', 'date_to' => '2026-11-26']));
         $this->assertSame(3, $count(['type' => 'bukan-jenis', 'date_from' => 'ngawur'])); // filter tidak valid diabaikan
+
+        $inverted = $this->asStaff()->get('transactions', ['date_from' => '2026-11-30', 'date_to' => '2026-11-20']);
+        $inverted->assertStatus(422);
+        $this->assertArrayHasKey('date_from', $this->json($inverted)['errors']);
     }
 
     public function testRiwayatPaginasi(): void
@@ -236,6 +240,103 @@ final class TransactionsTest extends GudangFeatureTestCase
 
         $this->assertCount(6, $data);
         $this->assertSame(['code', 'id', 'name', 'stock', 'unit'], $this->sorted(array_keys($data[0])));
+
+        $filtered = $this->json($this->asStaff()->get('transactions/items', ['q' => 'BRG-002', 'limit' => 5]))['data'];
+        $this->assertCount(1, $filtered);
+        $this->assertSame('BRG-002', $filtered[0]['code']);
+    }
+
+    public function testStockOpnameMenyesuaikanStokDanMenyimpanSnapshot(): void
+    {
+        $item = $this->itemByCode('BRG-001'); // stok 40
+        $id   = (int) $item['id'];
+
+        // Staff ditolak melakukan stock opname (khusus Admin)
+        $this->asStaff()->post('transactions/opname', [
+            'item_id'      => $id,
+            'actual_stock' => 34,
+            'reason'       => 'Barang rusak / kadaluarsa',
+        ])->assertStatus(403);
+
+        $unchanged = $this->asAdmin()->post('transactions/opname', [
+            'item_id'      => $id,
+            'actual_stock' => 40,
+            'reason'       => 'Hasil stock opname berkala',
+        ]);
+        $unchanged->assertStatus(422);
+
+        $down = $this->asAdmin()->post('transactions/opname', [
+            'item_id'          => $id,
+            'actual_stock'     => 34,
+            'reason'           => 'Barang rusak / kadaluarsa',
+            'transaction_date' => '2026-12-10',
+            'notes'            => 'Rak B1',
+        ]);
+        $down->assertStatus(201);
+        $downData = $this->json($down)['data'];
+        $this->assertSame(34, $this->stockOf('BRG-001'));
+        $this->assertSame('out', $downData['transaction']['type']);
+        $this->assertSame('opname', $downData['transaction']['movement_kind']);
+        $this->assertSame('Opname (−)', $downData['transaction']['type_label']);
+        $this->assertSame(6, (int) $downData['transaction']['quantity']);
+        $this->assertSame(40, (int) $downData['transaction']['stock_before']);
+        $this->assertSame(34, (int) $downData['transaction']['stock_after']);
+
+        $up = $this->asAdmin()->post('transactions/opname', [
+            'item_id'          => $id,
+            'actual_stock'     => 37,
+            'reason'           => 'Koreksi pencatatan sebelumnya',
+            'transaction_date' => '2026-12-10',
+        ]);
+        $up->assertStatus(201);
+        $upData = $this->json($up)['data'];
+        $this->assertSame(37, $this->stockOf('BRG-001'));
+        $this->assertSame('in', $upData['transaction']['type']);
+        $this->assertSame('Opname (+)', $upData['transaction']['type_label']);
+        $this->assertSame(3, (int) $upData['transaction']['quantity']);
+        $this->assertSame(34, (int) $upData['transaction']['stock_before']);
+        $this->assertSame(37, (int) $upData['transaction']['stock_after']);
+    }
+
+    public function testFilterJenisMutasiPencarianEksporCsvDanTren(): void
+    {
+        $today = date('Y-m-d');
+        $this->asStaff()->post('transactions', [
+            'item_id'          => 1,
+            'type'             => 'in',
+            'quantity'         => 5,
+            'transaction_date' => $today,
+            'notes'            => 'Nota Supplier XYZ',
+        ])->assertStatus(201);
+
+        $this->asAdmin()->post('transactions/opname', [
+            'item_id'          => 1,
+            'actual_stock'     => 43,
+            'reason'           => 'Hasil stock opname berkala',
+            'transaction_date' => $today,
+        ])->assertStatus(201);
+
+        $opnameOnly = $this->json($this->asStaff()->get('transactions', ['movement_kind' => 'opname']))['data']['transactions'];
+        $this->assertCount(1, $opnameOnly);
+        $this->assertSame('opname', $opnameOnly[0]['movement_kind']);
+
+        $searchRes = $this->json($this->asStaff()->get('transactions', ['q' => 'Supplier XYZ']))['data']['transactions'];
+        $this->assertCount(1, $searchRes);
+
+        $trend = $this->json($this->asStaff()->get('transactions/trend', ['days' => 14]))['data']['days'];
+        $this->assertCount(14, $trend);
+        $last = $trend[13];
+        $this->assertSame($today, $last['date']);
+        $this->assertSame(5, (int) $last['in']);
+        $this->assertSame(2, (int) $last['out']);
+
+        // Staff ditolak export CSV (403); Admin diizinkan (200)
+        $this->asStaff()->get('transactions/export')->assertStatus(403);
+
+        $csvRes = $this->asAdmin()->get('transactions/export');
+        $csvRes->assertStatus(200);
+        $this->assertStringStartsWith("\xEF\xBB\xBF", $csvRes->response()->getBody());
+        $this->assertStringContainsString('Nota Supplier XYZ', $csvRes->response()->getBody());
     }
 
     private function sorted(array $a): array

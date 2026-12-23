@@ -198,5 +198,35 @@ class App extends BaseConfig
      * @see http://www.html5rocks.com/en/tutorials/security/content-security-policy/
      * @see http://www.w3.org/TR/CSP/
      */
-    public bool $CSPEnabled = false;
+    public bool $CSPEnabled = true;
+
+    public function __construct()
+    {
+        parent::__construct();
+
+        // Aktifkan HTTPS paksa otomatis di produksi (dapat dioverride eksplisit di .env untuk uji lokal)
+        $defaultForceHttps               = ENVIRONMENT === 'production';
+        $envForceHttps                   = filter_var(env('app.forceGlobalSecureRequests', $defaultForceHttps), FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
+        $this->forceGlobalSecureRequests = $envForceHttps ?? $defaultForceHttps;
+
+        // Baca daftar reverse proxy tepercaya dari .env (format: "10.0.0.1=X-Forwarded-For,192.168.1.0/24=X-Real-IP")
+        // agar throttling IP & deteksi HTTPS tidak salah di belakang proxy/load balancer.
+        $rawProxies = env('app.proxyIPs');
+        if (is_string($rawProxies) && trim($rawProxies) !== '') {
+            $parsed = [];
+            foreach (explode(',', $rawProxies) as $entry) {
+                $parts = explode('=', trim($entry), 2);
+                if (count($parts) === 2) {
+                    $ip     = trim($parts[0]);
+                    $header = trim($parts[1]);
+                    if ($ip !== '' && $header !== '') {
+                        $parsed[$ip] = $header;
+                    }
+                }
+            }
+            if ($parsed !== []) {
+                $this->proxyIPs = $parsed;
+            }
+        }
+    }
 }

@@ -46,7 +46,57 @@ class Users extends ApiController
 
         $user = $this->users->findPublic($id);
 
-        return $user ? $this->success($user) : $this->failure('Pengguna tidak ditemukan.', 404);
+        return $user ? $this->success(['user' => $user]) : $this->failure('Pengguna tidak ditemukan.', 404);
+    }
+
+    /** POST users : tambah pengguna baru (khusus Admin). */
+    public function create(): ResponseInterface
+    {
+        if ($denied = $this->guard('admin')) {
+            return $denied;
+        }
+
+        $input = $this->input();
+        if ($input === null) {
+            return $this->failure('Format data tidak valid.', 400);
+        }
+
+        $data = [
+            'name'             => is_string($input['name'] ?? null) ? trim($input['name']) : '',
+            'email'            => is_string($input['email'] ?? null) ? strtolower(trim($input['email'])) : '',
+            'password'         => is_string($input['password'] ?? null) ? $input['password'] : '',
+            'password_confirm' => is_string($input['password_confirm'] ?? null) ? $input['password_confirm'] : (is_string($input['password'] ?? null) ? $input['password'] : ''),
+            'role'             => is_string($input['role'] ?? null) ? $input['role'] : '',
+        ];
+
+        $this->users->setValidationRules($this->users->adminCreateRules());
+
+        try {
+            $id = $this->users->insert($data);
+        } catch (DatabaseException) {
+            if ($this->users->findByEmail($data['email']) !== null) {
+                return $this->failure('Data pengguna tidak valid.', 422, ['email' => 'Email sudah terdaftar.']);
+            }
+
+            return $this->failure('Data pengguna bentrok.', 409);
+        }
+
+        if ($id === false) {
+            $errors = $this->users->errors();
+            if ($errors === [] && $this->users->findByEmail($data['email']) !== null) {
+                $errors = ['email' => 'Email sudah terdaftar.'];
+            }
+
+            return $this->failure('Data pengguna tidak valid.', 422, $errors);
+        }
+
+        $created = $this->users->findPublic((int) $id);
+        $this->auditSecurity('user.created', 'user', (int) $id, [
+            'email' => $data['email'],
+            'role'  => $data['role'],
+        ]);
+
+        return $this->success(['user' => $created], 'Pengguna baru berhasil ditambahkan.', 201);
     }
 
     /** POST users/(id)/role : ubah role (field `role` = admin atau staff). */
@@ -56,7 +106,8 @@ class Users extends ApiController
             return $denied;
         }
 
-        if ($this->users->findPublic($id) === null) {
+        $target = $this->users->findPublic($id);
+        if ($target === null) {
             return $this->failure('Pengguna tidak ditemukan.', 404);
         }
 
@@ -77,17 +128,56 @@ class Users extends ApiController
             return $this->failure('Role tidak valid.', 422, $this->users->errors());
         }
 
-        return $this->success($this->users->findPublic($id), 'Role pengguna berhasil diubah.');
+        $this->auditSecurity('user.role_updated', 'user', $id, [
+            'old_role' => $target['role'] ?? null,
+            'new_role' => $role,
+        ]);
+
+        return $this->success(['user' => $this->users->findPublic($id)], 'Role pengguna berhasil diubah.');
     }
 
-    /** POST users/(id)/delete : hapus pengguna, ditolak bila sudah mencatat transaksi stok. */
+    /** POST users/(id)/reset-password : Admin mereset password pengguna lain. */
+    public function resetPassword(int $id): ResponseInterface
+    {
+        if ($denied = $this->guard('admin')) {
+            return $denied;
+        }
+
+        $target = $this->users->findPublic($id);
+        if ($target === null) {
+            return $this->failure('Pengguna tidak ditemukan.', 404);
+        }
+
+        $input = $this->input();
+        if ($input === null) {
+            return $this->failure('Format data tidak valid.', 400);
+        }
+
+        $password = is_string($input['password'] ?? null) ? $input['password'] : '';
+        $this->users->setValidationRules($this->users->adminResetPasswordRules());
+
+        if ($this->users->update($id, ['password' => $password]) === false) {
+            return $this->failure('Password tidak valid.', 422, $this->users->errors());
+        }
+
+        $nextVersion = $this->users->bumpSessionVersion($id);
+        $this->auditSecurity('user.password_reset', 'user', $id, [
+            'email'           => $target['email'] ?? null,
+            'session_version' => $nextVersion,
+        ]);
+
+        return $this->success(null, 'Password pengguna berhasil direset.');
+    }
+
+    /** POST users/(id)/delete : hapus pengguna, ditolak bila sudah mencatat transaksi/audit. */
     public function delete(int $id): ResponseInterface
     {
         if ($denied = $this->guard('admin')) {
             return $denied;
         }
 
-        if ($this->users->findPublic($id) === null) {
+        $target = $this->users->findPublic($id);
+        if ($target === null) {
             return $this->failure('Pengguna tidak ditemukan.', 404);
         }
 
@@ -95,9 +185,9 @@ class Users extends ApiController
             return $this->failure('Anda tidak dapat menghapus akun sendiri.', 403);
         }
 
-        $message = 'Pengguna tidak dapat dihapus karena sudah tercatat pada transaksi stok.';
+        $message = 'Pengguna tidak dapat dihapus karena sudah tercatat pada riwayat stok atau audit.';
 
-        if ($this->users->hasTransactions($id)) {
+        if ($this->users->hasTransactions($id) || $this->users->hasAuditLogs($id)) {
             return $this->failure($message, 409);
         }
 
@@ -111,6 +201,11 @@ class Users extends ApiController
         if ($deleted === false) {
             return $this->failure($message, 409);
         }
+
+        $this->auditSecurity('user.deleted', 'user', $id, [
+            'email' => $target['email'] ?? null,
+            'role'  => $target['role'] ?? null,
+        ]);
 
         return $this->success(null, 'Pengguna berhasil dihapus.');
     }

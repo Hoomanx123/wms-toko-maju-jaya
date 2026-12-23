@@ -20,7 +20,12 @@ use CodeIgniter\HTTP\ResponseInterface;
  */
 class Auth extends ApiController
 {
-    /** Hash bcrypt (cost sama dengan PASSWORD_DEFAULT) untuk menyeragamkan waktu bila email tidak ditemukan. */
+    /**
+     * Hash bcrypt untuk menyeragamkan waktu bila email tidak ditemukan.
+     * Menggunakan cost 10 sesuai default PASSWORD_DEFAULT PHP 8.2/8.3.
+     * Catatan: bila runtime produksi naik ke PHP 8.4+ (default cost 12),
+     * perbarui hash dummy ini agar tetap seimbang dengan cost default runtime.
+     */
     private const DUMMY_HASH = '$2y$10$ryw5D2deoPqmzSALKanR9Ox7jZXpRztWzWtyVOV/yovbRduExnJPy';
 
     private const LOGIN_PER_EMAIL = 5;   // percobaan per menit untuk satu IP + email
@@ -56,6 +61,8 @@ class Auth extends ApiController
         $throttle = service('throttler');
 
         if (! $throttle->check($keyEmail, self::LOGIN_PER_EMAIL, MINUTE) || ! $throttle->check($keyIp, self::LOGIN_PER_IP, MINUTE)) {
+            $this->auditSecurity('auth.login.throttled', 'user', null, ['email' => $email], null);
+
             return $this->failure('Terlalu banyak percobaan login. Coba lagi beberapa saat lagi.', 429)
                 ->setHeader('Retry-After', (string) max(1, $throttle->getTokenTime()));
         }
@@ -64,6 +71,8 @@ class Auth extends ApiController
         $valid = password_verify($password, $user['password'] ?? self::DUMMY_HASH) && $user !== null;
 
         if (! $valid) {
+            $this->auditSecurity('auth.login.failed', 'user', $user['id'] ?? null, ['email' => $email], null);
+
             return $this->failure('Email atau password salah.', 401);
         }
 
@@ -79,7 +88,11 @@ class Auth extends ApiController
             self::SESSION_USER_ID => (int) $user['id'],
             self::SESSION_ROLE    => $user['role'],
             'name'                => $user['name'],
+            'email'               => $user['email'],
+            'session_version'     => (int) ($user['session_version'] ?? 1),
         ]);
+
+        $this->auditSecurity('auth.login.success', 'user', (int) $user['id'], ['role' => $user['role']], (int) $user['id']);
 
         return $this->success(['user' => $this->users->findPublic((int) $user['id'])], 'Login berhasil.');
     }
@@ -134,13 +147,22 @@ class Auth extends ApiController
             return $this->failure('Data pendaftaran tidak valid.', 422, $errors);
         }
 
+        $this->auditSecurity('auth.register.success', 'user', (int) $id, ['role' => 'staff', 'email' => $data['email']], (int) $id);
+
         return $this->success(['user' => $this->users->findPublic((int) $id)], 'Pendaftaran berhasil. Silakan login.', 201);
     }
 
     /** POST logout : hapus session. Aman dipanggil berulang. */
     public function logout(): ResponseInterface
     {
+        $sessionUserId = session()->get(self::SESSION_USER_ID);
+        $actorId       = ctype_digit((string) $sessionUserId) && (int) $sessionUserId > 0 ? (int) $sessionUserId : null;
+
         session()->destroy();
+
+        if ($actorId !== null) {
+            $this->auditSecurity('auth.logout', 'user', $actorId, [], $actorId);
+        }
 
         return $this->success(null, 'Anda telah logout.');
     }
@@ -157,6 +179,76 @@ class Auth extends ApiController
         return $user ? $this->success(['user' => $user]) : $this->failure('Silakan login terlebih dahulu.', 401);
     }
 
+    /** POST profile : perbarui nama pengguna yang sedang login. */
+    public function updateProfile(): ResponseInterface
+    {
+        if ($denied = $this->guard()) {
+            return $denied;
+        }
+
+        $input = $this->input();
+        if ($input === null) {
+            return $this->failure('Format data tidak valid.', 400);
+        }
+
+        $name = $this->text($input['name'] ?? null);
+        $this->users->setValidationRules($this->users->profileRules());
+
+        $userId = $this->currentUserId();
+        if ($this->users->update($userId, ['name' => $name]) === false) {
+            return $this->failure('Data profil tidak valid.', 422, $this->users->errors());
+        }
+
+        session()->set('name', $name);
+        $this->auditSecurity('auth.profile.updated', 'user', $userId, ['name' => $name], $userId);
+
+        return $this->success(['user' => $this->users->findPublic($userId)], 'Profil berhasil diperbarui.');
+    }
+
+    /** POST profile/password : ganti password akun sendiri. */
+    public function updatePassword(): ResponseInterface
+    {
+        if ($denied = $this->guard()) {
+            return $denied;
+        }
+
+        $input = $this->input();
+        if ($input === null) {
+            return $this->failure('Format data tidak valid.', 400);
+        }
+
+        $payload = [
+            'current_password'     => is_string($input['current_password'] ?? null) ? $input['current_password'] : '',
+            'new_password'         => is_string($input['new_password'] ?? null) ? $input['new_password'] : '',
+            'new_password_confirm' => is_string($input['new_password_confirm'] ?? null) ? $input['new_password_confirm'] : '',
+        ];
+
+        if (! $this->validateData($payload, $this->users->passwordChangeRules())) {
+            return $this->failure('Data password tidak valid.', 422, $this->validator->getErrors());
+        }
+
+        $userId = $this->currentUserId();
+        $user   = $this->users->find($userId);
+        if ($user === null || ! password_verify($payload['current_password'], (string) $user['password'])) {
+            return $this->failure('Password saat ini tidak sesuai.', 422, [
+                'current_password' => 'Password saat ini salah.',
+            ]);
+        }
+
+        if ($this->users->update($userId, ['password' => $payload['new_password']]) === false) {
+            return $this->failure('Password baru gagal disimpan.', 422, $this->users->errors());
+        }
+
+        $nextVersion = $this->users->bumpSessionVersion($userId);
+        $session     = session();
+        $session->set('session_version', $nextVersion);
+        $session->regenerate(true);
+
+        $this->auditSecurity('auth.password.changed', 'user', $userId, ['session_version' => $nextVersion], $userId);
+
+        return $this->success(null, 'Password berhasil diperbarui.');
+    }
+
     /** GET csrf : token untuk request POST dari JavaScript (header X-CSRF-TOKEN) atau field form. */
     public function csrf(): ResponseInterface
     {
@@ -169,9 +261,10 @@ class Auth extends ApiController
 
     private function registrationOpen(): bool
     {
-        $flag = filter_var(env('auth.allowRegistration', true), FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
+        // Fail-closed: registrasi publik tertutup kecuali diaktifkan eksplisit via .env
+        $flag = filter_var(env('auth.allowRegistration', false), FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
 
-        return $flag ?? true;
+        return $flag ?? false;
     }
 
     /** Nilai teks aman: bukan string (misalnya array dari input nakal) menjadi string kosong. */

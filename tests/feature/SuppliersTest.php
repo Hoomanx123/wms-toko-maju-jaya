@@ -40,7 +40,7 @@ class SuppliersTest extends GudangFeatureTestCase
         $result = $this->asAdmin()->post('suppliers', $this->newSupplier());
 
         $result->assertStatus(201);
-        $this->assertSame('CV Maju Terus', $this->json($result)['data']['name']);
+        $this->assertSame('CV Maju Terus', $this->json($result)['data']['supplier']['name']);
     }
 
     public function testTeleponDanAlamatBolehKosongDanMenjadiNull(): void
@@ -83,7 +83,7 @@ class SuppliersTest extends GudangFeatureTestCase
         $result = $this->asAdmin()->post('suppliers/1/update', $this->newSupplier(['name' => 'CV Sumber Pangan Baru']));
 
         $result->assertStatus(200);
-        $this->assertSame('CV Sumber Pangan Baru', $this->json($result)['data']['name']);
+        $this->assertSame('CV Sumber Pangan Baru', $this->json($result)['data']['supplier']['name']);
     }
 
     public function testUbahDanHapusTidakDitemukan(): void
@@ -101,7 +101,7 @@ class SuppliersTest extends GudangFeatureTestCase
 
     public function testHapusSupplierBaruYangBelumDipakai(): void
     {
-        $id = $this->json($this->asAdmin()->post('suppliers', $this->newSupplier()))['data']['id'];
+        $id = $this->json($this->asAdmin()->post('suppliers', $this->newSupplier()))['data']['supplier']['id'];
 
         $this->asAdmin()->post("suppliers/{$id}/delete")->assertStatus(200);
         $this->assertNull($this->db->table('suppliers')->where('id', $id)->get()->getRowArray());

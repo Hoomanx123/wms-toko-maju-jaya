@@ -21,6 +21,37 @@ class UserModel extends Model
     public const PASSWORD_MAX = 72;
     public const PASSWORD_MIN = 8;
 
+    /** Daftar password sangat umum/lemah yang selalu ditolak (perbandingan huruf kecil). */
+    private const COMMON_PASSWORDS = [
+        'password', 'password1', 'password123', 'pass1234', 'passw0rd',
+        '12345678', '123456789', '1234567890', '12341234', '00000000',
+        '11111111', '87654321', 'abcd1234', 'qwerty123', 'qwertyui',
+        'admin123', 'admin1234', 'administrator', 'root1234', 'staff123',
+        'letmein1', 'welcome1', 'changeme', 'default1', 'iloveyou',
+        'secret123', 'majujaya', 'majujaya123', 'tokomajujaya', 'gudang123',
+    ];
+
+    /** Rule validasi closure untuk menolak password umum atau karakter tunggal berulang (sesuai signature CI4 4.7.6). */
+    private function notCommonPasswordRule(): \Closure
+    {
+        return static function (mixed $value, ?array $data = null, ?string &$error = null, ?string $field = null): bool {
+            if (! is_string($value)) {
+                $error = 'Password harus berupa teks.';
+
+                return false;
+            }
+
+            $lower = strtolower(trim($value));
+            if (in_array($lower, self::COMMON_PASSWORDS, true) || preg_match('/^(.)\1+$/u', $value) === 1) {
+                $error = 'Password terlalu umum atau mudah ditebak. Gunakan kombinasi yang lebih kuat.';
+
+                return false;
+            }
+
+            return true;
+        };
+    }
+
     protected $table            = 'users';
     protected $primaryKey       = 'id';
     protected $useAutoIncrement = true;
@@ -67,7 +98,7 @@ class UserModel extends Model
             ],
             'password' => [
                 'label'  => 'Password',
-                'rules'  => "required|min_length[{$min}]|max_length[{$max}]",
+                'rules'  => ['required', "min_length[{$min}]", "max_length[{$max}]", $this->notCommonPasswordRule()],
                 'errors' => [
                     'required'   => 'Password wajib diisi.',
                     'min_length' => "Password minimal {$min} karakter.",
@@ -117,6 +148,78 @@ class UserModel extends Model
                 'errors' => [
                     'required' => 'Role wajib diisi.',
                     'in_list'  => 'Role harus admin atau staff.',
+                ],
+            ],
+        ];
+    }
+
+    public function profileRules(): array
+    {
+        return [
+            'name' => [
+                'label'  => 'Nama',
+                'rules'  => 'required|min_length[3]|max_length[100]',
+                'errors' => [
+                    'required'   => 'Nama wajib diisi.',
+                    'min_length' => 'Nama minimal 3 karakter.',
+                    'max_length' => 'Nama maksimal 100 karakter.',
+                ],
+            ],
+        ];
+    }
+
+    public function passwordChangeRules(): array
+    {
+        $min = self::PASSWORD_MIN;
+        $max = self::PASSWORD_MAX;
+
+        return [
+            'current_password' => [
+                'label'  => 'Password saat ini',
+                'rules'  => "required|max_length[{$max}]",
+                'errors' => [
+                    'required'   => 'Password saat ini wajib diisi.',
+                    'max_length' => 'Password terlalu panjang.',
+                ],
+            ],
+            'new_password' => [
+                'label'  => 'Password baru',
+                'rules'  => ['required', "min_length[{$min}]", "max_length[{$max}]", $this->notCommonPasswordRule()],
+                'errors' => [
+                    'required'   => 'Password baru wajib diisi.',
+                    'min_length' => "Password baru minimal {$min} karakter.",
+                    'max_length' => "Password baru maksimal {$max} karakter.",
+                ],
+            ],
+            'new_password_confirm' => [
+                'label'  => 'Konfirmasi password baru',
+                'rules'  => 'required|matches[new_password]',
+                'errors' => [
+                    'required' => 'Konfirmasi password baru wajib diisi.',
+                    'matches'  => 'Konfirmasi password baru tidak sama.',
+                ],
+            ],
+        ];
+    }
+
+    public function adminCreateRules(): array
+    {
+        return array_merge($this->registerRules(), $this->roleRules());
+    }
+
+    public function adminResetPasswordRules(): array
+    {
+        $min = self::PASSWORD_MIN;
+        $max = self::PASSWORD_MAX;
+
+        return [
+            'password' => [
+                'label'  => 'Password baru',
+                'rules'  => ['required', "min_length[{$min}]", "max_length[{$max}]", $this->notCommonPasswordRule()],
+                'errors' => [
+                    'required'   => 'Password baru wajib diisi.',
+                    'min_length' => "Password minimal {$min} karakter.",
+                    'max_length' => "Password maksimal {$max} karakter.",
                 ],
             ],
         ];
@@ -187,9 +290,25 @@ class UserModel extends Model
         ];
     }
 
-    /** True bila pengguna sudah mencatat transaksi stok (tidak boleh dihapus, FK RESTRICT). */
+    /** True bila pengguna sudah mencatat transaksi stok atau audit log (FK RESTRICT). */
     public function hasTransactions(int $id): bool
     {
         return $this->db->table('stock_transactions')->where('user_id', $id)->countAllResults() > 0;
+    }
+
+    public function hasAuditLogs(int $id): bool
+    {
+        return $this->db->table('item_audit_logs')->where('user_id', $id)->countAllResults() > 0;
+    }
+
+    /** Naikkan session_version untuk mencabut sesi aktif user di semua perangkat lain. */
+    public function bumpSessionVersion(int $id): int
+    {
+        $row     = $this->db->table('users')->select('session_version')->where('id', $id)->get()->getRowArray();
+        $nextVer = ((int) ($row['session_version'] ?? 1)) + 1;
+
+        $this->db->table('users')->where('id', $id)->update(['session_version' => $nextVer]);
+
+        return $nextVer;
     }
 }

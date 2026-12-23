@@ -16,4 +16,9 @@ class Categories extends MasterDataController
     {
         return 'Kategori';
     }
+
+    protected function resourceKey(): string
+    {
+        return 'category';
+    }
 }

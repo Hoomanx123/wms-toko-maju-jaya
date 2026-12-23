@@ -25,7 +25,7 @@ class AuthFilter extends ApiFilter
             return $this->denyOrRedirect($arguments, 'Silakan login terlebih dahulu.');
         }
 
-        $user = model(UserModel::class)->select('id, name, role')->find((int) $id);
+        $user = model(UserModel::class)->select('id, name, email, role, session_version')->find((int) $id);
 
         if ($user === null) {
             $session->destroy();
@@ -33,10 +33,29 @@ class AuthFilter extends ApiFilter
             return $this->denyOrRedirect($arguments, 'Sesi tidak valid. Silakan login kembali.');
         }
 
-        $session->set([
-            'name' => $user['name'],
-            'role' => $user['role'],
-        ]);
+        if (! $session->has('session_version') || (int) $session->get('session_version') !== (int) ($user['session_version'] ?? 1)) {
+            $session->destroy();
+
+            return $this->denyOrRedirect($arguments, 'Sesi Anda telah berakhir atau perlu login ulang. Silakan login kembali.');
+        }
+
+        if (
+            $session->get('name') !== $user['name']
+            || $session->get('email') !== $user['email']
+            || $session->get('role') !== $user['role']
+        ) {
+            $session->set([
+                'name'  => $user['name'],
+                'email' => $user['email'],
+                'role'  => $user['role'],
+            ]);
+        }
+
+        // Bebaskan lock file session untuk API GET paralel agar request serentak tidak saling mengantre
+        $isWebRoute = in_array('web', $arguments ?? [], true);
+        if (! $isWebRoute && strtolower($request->getMethod()) === 'get' && session_status() === PHP_SESSION_ACTIVE) {
+            session_write_close();
+        }
 
         return null;
     }

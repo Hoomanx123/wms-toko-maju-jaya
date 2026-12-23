@@ -6,8 +6,13 @@ use CodeIgniter\Model;
 
 class ItemModel extends Model
 {
-    public const PER_PAGE  = 10;
-    public const MAX_STOCK = 2147483647;
+    public const PER_PAGE                = 10;
+    public const MAX_STOCK               = 2147483647;
+    public const MAX_OPTIONS             = 200;
+    public const MAX_LOW_STOCK           = 200;
+    public const MAX_EXPORT_ROWS         = 5000;
+    public const ADMIN_RELATION_FIELDS   = 'items.*, categories.name AS category_name, suppliers.name AS supplier_name';
+    public const STAFF_RELATION_FIELDS   = 'items.id, items.category_id, items.supplier_id, items.code, items.name, items.unit, items.stock, items.min_stock, items.selling_price, items.created_at, items.updated_at, categories.name AS category_name, suppliers.name AS supplier_name';
 
     protected $table            = 'items';
     protected $primaryKey       = 'id';
@@ -59,11 +64,10 @@ class ItemModel extends Model
         return $row ?: null;
     }
 
-    public function findWithRelations(int $id): ?array
+    public function findWithRelations(int $id, bool $includePurchasePrice = true): ?array
     {
-        $row = $this->select(
-            'items.*, categories.name AS category_name, suppliers.name AS supplier_name'
-        )
+        $select = $includePurchasePrice ? self::ADMIN_RELATION_FIELDS : self::STAFF_RELATION_FIELDS;
+        $row    = $this->select($select)
             ->join('categories', 'categories.id = items.category_id')
             ->join('suppliers', 'suppliers.id = items.supplier_id')
             ->find($id);
@@ -72,12 +76,50 @@ class ItemModel extends Model
     }
 
     /**
-     * @param array{q?:mixed,category_id?:mixed,page?:mixed} $filters
+     * @param array{q?:mixed,category_id?:mixed,stock_status?:mixed,sort?:mixed,page?:mixed} $filters
      * @return array{items:list<array<string,mixed>>,pagination:array<string,int>}
      */
-    public function listWithRelations(array $filters = []): array
+    public function listWithRelations(array $filters = [], bool $includePurchasePrice = true): array
     {
-        $this->select('items.*, categories.name AS category_name, suppliers.name AS supplier_name')
+        $select = $includePurchasePrice ? self::ADMIN_RELATION_FIELDS : self::STAFF_RELATION_FIELDS;
+        $this->applyListFilters($filters, $select);
+
+        $page    = $this->pageNumber($filters['page'] ?? 1);
+        $perPage = $this->perPageNumber($filters['per_page'] ?? self::PER_PAGE);
+        $rows    = $this->paginate($perPage, 'default', $page);
+
+        return [
+            'items'      => $rows,
+            'pagination' => [
+                'page'       => $page,
+                'per_page'   => $perPage,
+                'total'      => $this->pager->getTotal(),
+                'page_count' => $this->pager->getPageCount(),
+            ],
+        ];
+    }
+
+    /**
+     * Export matching items bounded by MAX_EXPORT_ROWS for reports/CSV.
+     *
+     * @param array{q?:mixed,category_id?:mixed,stock_status?:mixed,sort?:mixed} $filters
+     * @return list<array<string,mixed>>
+     */
+    public function exportAll(array $filters = [], int $limit = self::MAX_EXPORT_ROWS): array
+    {
+        $this->applyListFilters(
+            $filters,
+            'items.code, items.name, items.unit, items.stock, items.min_stock, items.purchase_price, items.selling_price, categories.name AS category_name, suppliers.name AS supplier_name'
+        );
+
+        return $this->findAll(max(1, min(self::MAX_EXPORT_ROWS + 1, $limit)));
+    }
+
+    private function applyListFilters(
+        array $filters,
+        string $selectColumns = 'items.*, categories.name AS category_name, suppliers.name AS supplier_name'
+    ): void {
+        $this->select($selectColumns)
             ->join('categories', 'categories.id = items.category_id')
             ->join('suppliers', 'suppliers.id = items.supplier_id');
 
@@ -97,62 +139,110 @@ class ItemModel extends Model
             $this->where('items.category_id', (int) $categoryId);
         }
 
-        $page = $this->pageNumber($filters['page'] ?? 1);
-        $rows = $this->orderBy('items.name', 'ASC')
-            ->orderBy('items.id', 'ASC')
-            ->paginate(self::PER_PAGE, 'default', $page);
+        $stockStatus = $filters['stock_status'] ?? null;
+        if ($stockStatus === 'low') {
+            $this->where('items.stock <= items.min_stock', null, false);
+        } elseif ($stockStatus === 'out') {
+            $this->where('items.stock', 0);
+        } elseif ($stockStatus === 'ok') {
+            $this->where('items.stock > items.min_stock', null, false);
+        }
 
-        return [
-            'items'      => $rows,
-            'pagination' => [
-                'page'       => $page,
-                'per_page'   => self::PER_PAGE,
-                'total'      => $this->pager->getTotal(),
-                'page_count' => $this->pager->getPageCount(),
-            ],
+        $sortMap = [
+            'name_asc'     => ['items.name' => 'ASC', 'items.id' => 'ASC'],
+            'name_desc'    => ['items.name' => 'DESC', 'items.id' => 'ASC'],
+            'stock_asc'    => ['items.stock' => 'ASC', 'items.name' => 'ASC'],
+            'stock_desc'   => ['items.stock' => 'DESC', 'items.name' => 'ASC'],
+            'selling_desc' => ['items.selling_price' => 'DESC', 'items.name' => 'ASC'],
+            'selling_asc'  => ['items.selling_price' => 'ASC', 'items.name' => 'ASC'],
+            'newest'       => ['items.id' => 'DESC'],
         ];
+        $sortKey = is_string($filters['sort'] ?? null) ? $filters['sort'] : 'name_asc';
+        foreach ($sortMap[$sortKey] ?? $sortMap['name_asc'] as $col => $dir) {
+            $this->orderBy($col, $dir);
+        }
     }
 
     /** @return list<array<string,mixed>> */
-    public function options(): array
+    public function options(?string $q = null, ?int $limit = null): array
     {
-        return $this->select('id, code, name, unit, stock')
+        $builder = $this->select('id, code, name, unit, stock')
             ->orderBy('name', 'ASC')
-            ->orderBy('id', 'ASC')
-            ->findAll();
+            ->orderBy('id', 'ASC');
+
+        $q = is_string($q) ? trim($q) : '';
+        if ($q !== '') {
+            $safe = $this->db->escapeLikeString($q);
+            $builder->groupStart()
+                ->like('code', $safe, 'both', true)
+                ->orLike('name', $safe, 'both', true)
+                ->groupEnd();
+        }
+
+        $cap = ($limit !== null && $limit > 0)
+            ? min(self::MAX_OPTIONS, $limit)
+            : self::MAX_OPTIONS;
+
+        return $builder->findAll($cap);
     }
 
     /** @return list<array<string,mixed>> */
-    public function lowStock(): array
+    public function lowStock(int $limit = self::MAX_LOW_STOCK): array
     {
         return $this->db->table('items')
-            ->select('items.code, items.name, items.unit, items.stock, items.min_stock, suppliers.name AS supplier_name')
+            ->select('items.id, items.code, items.name, items.unit, items.stock, items.min_stock, suppliers.name AS supplier_name, suppliers.phone AS supplier_phone')
             ->join('suppliers', 'suppliers.id = items.supplier_id')
             ->where('items.stock <= items.min_stock', null, false)
             ->orderBy('items.stock', 'ASC')
             ->orderBy('items.name', 'ASC')
+            ->limit(max(1, min(self::MAX_LOW_STOCK, $limit)))
             ->get()
             ->getResultArray();
     }
 
-    /** @return array{total_items:int,total_stock:int,low_stock_count:int,today_transactions:int} */
-    public function summary(): array
+    /** @return array{total_items:int,total_stock:int,low_stock_count:int,today_transactions:int,today_in:int,today_out:int,total_inventory_value?:float,total_potential_revenue?:float} */
+    public function summary(bool $includeValuation = true): array
     {
-        $stock = $this->db->table('items')
-            ->selectSum('stock', 'total_stock')
+        $select = 'COUNT(*) AS total_items, '
+            . 'COALESCE(SUM(stock), 0) AS total_stock, '
+            . 'COALESCE(SUM(CASE WHEN stock <= min_stock THEN 1 ELSE 0 END), 0) AS low_stock_count';
+
+        if ($includeValuation) {
+            $select .= ', COALESCE(SUM(stock * purchase_price), 0) AS inventory_value, '
+                . 'COALESCE(SUM(stock * selling_price), 0) AS potential_revenue';
+        }
+
+        $itemTotals = $this->db->table('items')
+            ->select($select, false)
             ->get()
             ->getRowArray();
 
-        return [
-            'total_items'        => $this->countAllResults(),
-            'total_stock'        => (int) ($stock['total_stock'] ?? 0),
-            'low_stock_count'    => $this->db->table('items')
-                ->where('stock <= min_stock', null, false)
-                ->countAllResults(),
-            'today_transactions' => $this->db->table('stock_transactions')
-                ->where('transaction_date', date('Y-m-d'))
-                ->countAllResults(),
+        $txToday = $this->db->table('stock_transactions')
+            ->select(
+                'COUNT(*) AS today_transactions, '
+                . "COALESCE(SUM(CASE WHEN type = 'in' THEN quantity ELSE 0 END), 0) AS today_in, "
+                . "COALESCE(SUM(CASE WHEN type = 'out' THEN quantity ELSE 0 END), 0) AS today_out",
+                false
+            )
+            ->where('transaction_date', date('Y-m-d'))
+            ->get()
+            ->getRowArray();
+
+        $result = [
+            'total_items'        => (int) ($itemTotals['total_items'] ?? 0),
+            'total_stock'        => (int) ($itemTotals['total_stock'] ?? 0),
+            'low_stock_count'    => (int) ($itemTotals['low_stock_count'] ?? 0),
+            'today_transactions' => (int) ($txToday['today_transactions'] ?? 0),
+            'today_in'           => (int) ($txToday['today_in'] ?? 0),
+            'today_out'          => (int) ($txToday['today_out'] ?? 0),
         ];
+
+        if ($includeValuation) {
+            $result['total_inventory_value']   = round((float) ($itemTotals['inventory_value'] ?? 0), 2);
+            $result['total_potential_revenue'] = round((float) ($itemTotals['potential_revenue'] ?? 0), 2);
+        }
+
+        return $result;
     }
 
     public function hasTransactions(int $id): bool
@@ -268,5 +358,17 @@ class ItemModel extends Model
         return is_scalar($page) && ctype_digit((string) $page) && (int) $page > 0
             ? (int) $page
             : 1;
+    }
+
+    private function perPageNumber(mixed $perPage): int
+    {
+        if (is_scalar($perPage) && ctype_digit((string) $perPage)) {
+            $n = (int) $perPage;
+            if ($n >= 1) {
+                return min(200, $n);
+            }
+        }
+
+        return self::PER_PAGE;
     }
 }

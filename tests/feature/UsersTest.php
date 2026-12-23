@@ -31,8 +31,9 @@ class UsersTest extends GudangFeatureTestCase
     {
         $result = $this->asAdmin()->get('users/2');
 
-        $this->assertSame('staff@majujaya.test', $this->json($result)['data']['email']);
-        $this->assertArrayNotHasKey('password', $this->json($result)['data']);
+        $user = $this->json($result)['data']['user'];
+        $this->assertSame('staff@majujaya.test', $user['email']);
+        $this->assertArrayNotHasKey('password', $user);
         $this->asAdmin()->get('users/9999')->assertStatus(404);
     }
 
@@ -41,7 +42,7 @@ class UsersTest extends GudangFeatureTestCase
         $result = $this->asAdmin()->post('users/2/role', ['role' => 'admin']);
 
         $result->assertStatus(200);
-        $this->assertSame('admin', $this->json($result)['data']['role']);
+        $this->assertSame('admin', $this->json($result)['data']['user']['role']);
         $this->assertSame('admin', $this->db->table('users')->where('id', 2)->get()->getRowArray()['role']);
     }
 
@@ -49,7 +50,7 @@ class UsersTest extends GudangFeatureTestCase
     {
         $this->asAdmin()->post('users/2/role', ['role' => 'admin'])->assertStatus(200);
 
-        $this->withSession(['user_id' => 2, 'role' => 'staff'])->get('users')->assertStatus(200);
+        $this->withSession(['user_id' => 2, 'role' => 'staff', 'session_version' => 1])->get('users')->assertStatus(200);
     }
 
     public function testRoleViaJson(): void
@@ -124,8 +125,49 @@ class UsersTest extends GudangFeatureTestCase
     public function testStaffTidakBolehMengelolaPengguna(): void
     {
         $this->asStaff()->get('users')->assertStatus(403);
+        $this->asStaff()->post('users', [
+            'name' => 'Coba', 'email' => 'coba@majujaya.test', 'password' => 'Rahasia123', 'role' => 'staff',
+        ])->assertStatus(403);
         $this->asStaff()->post('users/2/role', ['role' => 'admin'])->assertStatus(403);
+        $this->asStaff()->post('users/2/reset-password', ['password' => 'Rahasia123'])->assertStatus(403);
         $this->asStaff()->post('users/1/delete')->assertStatus(403);
         $this->assertSame('staff', $this->db->table('users')->where('id', 2)->get()->getRowArray()['role']);
+    }
+
+    public function testAdminDapatMenambahUserDanResetPasswordSertaCekAuditLog(): void
+    {
+        $created = $this->asAdmin()->post('users', [
+            'name'     => 'Operator Baru',
+            'email'    => 'operator@majujaya.test',
+            'password' => 'AwalRahasia1',
+            'role'     => 'staff',
+        ]);
+        $created->assertStatus(201);
+        $newId = (int) $this->json($created)['data']['user']['id'];
+
+        $this->asAdmin()->post('users/' . $newId . '/reset-password', [
+            'password' => 'ResetBaru99',
+        ])->assertStatus(200);
+
+        $row = $this->db->table('users')->where('id', $newId)->get()->getRowArray();
+        $this->assertTrue(password_verify('ResetBaru99', $row['password']));
+        $this->assertSame(2, (int) $row['session_version']);
+
+        // Sesi lama milik user dengan session_version=1 otomatis ditolak
+        $this->withSession([
+            'user_id'         => $newId,
+            'role'            => 'staff',
+            'session_version' => 1,
+        ])->get('items')->assertStatus(401);
+
+        // User yang tercatat pada item_audit_logs tidak boleh dihapus
+        $this->db->table('item_audit_logs')->insert([
+            'item_id'      => 1,
+            'user_id'      => $newId,
+            'action'       => 'update',
+            'changes_json' => '{}',
+            'created_at'   => '2026-12-14 08:00:00',
+        ]);
+        $this->asAdmin()->post('users/' . $newId . '/delete')->assertStatus(409);
     }
 }

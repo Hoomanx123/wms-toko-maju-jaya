@@ -16,4 +16,9 @@ class Suppliers extends MasterDataController
     {
         return 'Supplier';
     }
+
+    protected function resourceKey(): string
+    {
+        return 'supplier';
+    }
 }

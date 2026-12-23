@@ -13,8 +13,14 @@ class AuthTest extends GudangFeatureTestCase
         // Throttler bersifat shared service; bangun ulang dan kosongkan cache agar penghitung tidak bocor antar tes
         \Config\Services::resetSingle('throttler');
         cache()->clean();
-        unset($_SERVER['auth.allowRegistration']);
+        $_SERVER['auth.allowRegistration'] = 'true';
         $_SESSION = [];
+    }
+
+    protected function tearDown(): void
+    {
+        unset($_SERVER['auth.allowRegistration']);
+        parent::tearDown();
     }
 
     private function password(): string
@@ -91,6 +97,7 @@ class AuthTest extends GudangFeatureTestCase
             'email salah format'     => [['email' => 'bukan-email'], 'email'],
             'email kosong'           => [['email' => ''], 'email'],
             'password 7 karakter'    => [['password' => 'abc1234', 'password_confirm' => 'abc1234'], 'password'],
+            'password umum lemah'    => [['password' => 'password123', 'password_confirm' => 'password123'], 'password'],
             'password 73 karakter'   => [['password' => str_repeat('a', 73), 'password_confirm' => str_repeat('a', 73)], 'password'],
             'password kosong'        => [['password' => '', 'password_confirm' => ''], 'password'],
             'konfirmasi tidak sama'  => [['password_confirm' => 'beda12345'], 'password_confirm'],
@@ -121,6 +128,9 @@ class AuthTest extends GudangFeatureTestCase
 
         $this->post('register', $this->validRegistration())->assertStatus(403);
         $this->assertNull($this->db->table('users')->where('email', 'budi@majujaya.test')->get()->getRowArray());
+
+        unset($_SERVER['auth.allowRegistration']);
+        $this->post('register', $this->validRegistration())->assertStatus(403);
     }
 
     // ---------------- Login ----------------
@@ -145,7 +155,7 @@ class AuthTest extends GudangFeatureTestCase
     public function testLoginViaJson(): void
     {
         $this->withBodyFormat('json')
-            ->post('login', ['email' => 'staff@majujaya.test', 'password' => $this->password()])
+            ->post('login', ['email' => 'staff@majujaya.test', 'password' => $this->testStaffPassword])
             ->assertStatus(200);
         $this->assertSame('staff', $_SESSION['role']);
     }
@@ -242,5 +252,33 @@ class AuthTest extends GudangFeatureTestCase
         $this->assertNotEmpty($data['token']);
         $this->assertSame('X-CSRF-TOKEN', $data['header']);
         $this->assertSame('csrf_test_name', $data['field']);
+    }
+
+    public function testPenggunaDapatMengubahNamaProfilDanPasswordSendiri(): void
+    {
+        $this->post('profile', ['name' => 'Tanpa Login'])->assertStatus(401);
+
+        $res = $this->asStaff()->post('profile', ['name' => 'Staff Gudang Baru']);
+        $res->assertStatus(200);
+        $this->assertSame('Staff Gudang Baru', $this->json($res)['data']['user']['name']);
+
+        $wrong = $this->asStaff()->post('profile/password', [
+            'current_password'     => 'salah123',
+            'new_password'         => 'RahasiaBaru123',
+            'new_password_confirm' => 'RahasiaBaru123',
+        ]);
+        $wrong->assertStatus(422);
+
+        $ok = $this->asStaff()->post('profile/password', [
+            'current_password'     => $this->testStaffPassword,
+            'new_password'         => 'RahasiaBaru123',
+            'new_password_confirm' => 'RahasiaBaru123',
+        ]);
+        $ok->assertStatus(200);
+
+        $this->withSession([])->post('login', [
+            'email'    => 'staff@majujaya.test',
+            'password' => 'RahasiaBaru123',
+        ])->assertStatus(200);
     }
 }

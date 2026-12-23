@@ -46,10 +46,15 @@ class ProductionModeTest extends GudangFeatureTestCase
     public function testRegisterEmailDuplikatSaatDbDebugMatiTetapMemberiPesanEmail(): void
     {
         $this->setDbDebug(false);
+        $_SERVER['auth.allowRegistration'] = 'true';
 
-        $result = $this->post('register', [
-            'name' => 'Duplikat', 'email' => 'admin@majujaya.test', 'password' => 'rahasia123',
-        ]);
+        try {
+            $result = $this->post('register', [
+                'name' => 'Duplikat', 'email' => 'admin@majujaya.test', 'password' => 'rahasia123',
+            ]);
+        } finally {
+            unset($_SERVER['auth.allowRegistration']);
+        }
 
         $result->assertStatus(422);
         $this->assertArrayHasKey('email', $this->json($result)['errors']);

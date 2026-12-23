@@ -13,7 +13,8 @@ use CodeIgniter\Model;
  */
 abstract class MasterDataModel extends Model
 {
-    public const PER_PAGE = 10;
+    public const PER_PAGE    = 10;
+    public const MAX_OPTIONS = 200;
 
     protected $primaryKey       = 'id';
     protected $useAutoIncrement = true;
@@ -66,10 +67,12 @@ abstract class MasterDataModel extends Model
         return false;
     }
 
-    /** Daftar ringkas (id, name) untuk dropdown. */
-    public function options(): array
+    /** Daftar ringkas (id, name) untuk dropdown, dibatasi MAX_OPTIONS. */
+    public function options(int $limit = self::MAX_OPTIONS): array
     {
-        return $this->select('id, name')->orderBy('name', 'ASC')->findAll();
+        return $this->select('id, name')
+            ->orderBy('name', 'ASC')
+            ->findAll(max(1, min(self::MAX_OPTIONS, $limit)));
     }
 
     /**
@@ -119,12 +122,18 @@ abstract class MasterDataModel extends Model
         return $row ?: null;
     }
 
-    /** Subquery jumlah barang per baris (tanpa GROUP BY agar aman di mode strict MySQL). */
-    protected function itemCountSql(string $fkColumn): string
+    /** Hitung jumlah barang per baris via LEFT JOIN agregat (1 pass, aman di MySQL strict). */
+    protected function withItemCountJoin(string $fkColumn): static
     {
         $items = $this->db->prefixTable('items');
         $self  = $this->db->prefixTable($this->table);
 
-        return "(SELECT COUNT(*) FROM {$items} WHERE {$items}.{$fkColumn} = {$self}.id) AS item_count";
+        return $this->select("{$self}.*, COALESCE(item_counts.cnt, 0) AS item_count", false)
+            ->join(
+                "(SELECT {$fkColumn}, COUNT(*) AS cnt FROM {$items} GROUP BY {$fkColumn}) AS item_counts",
+                "item_counts.{$fkColumn} = {$self}.id",
+                'left',
+                false
+            );
     }
 }

@@ -60,6 +60,6 @@ class SupplierModel extends MasterDataModel
 
     protected function listQuery(): static
     {
-        return $this->select('suppliers.*, ' . $this->itemCountSql('supplier_id'), false);
+        return $this->withItemCountJoin('supplier_id');
     }
 }

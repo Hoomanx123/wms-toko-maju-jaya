@@ -56,6 +56,6 @@ class CategoryModel extends MasterDataModel
 
     protected function listQuery(): static
     {
-        return $this->select('categories.*, ' . $this->itemCountSql('category_id'), false);
+        return $this->withItemCountJoin('category_id');
     }
 }

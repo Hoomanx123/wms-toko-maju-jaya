@@ -12,9 +12,12 @@ class FiltersTest extends GudangFeatureTestCase
 {
     /** Rute yang butuh login (Admin dan Staff boleh). */
     private const LOGIN_ONLY = [
-        ['get', 'me'], ['get', 'categories/options'], ['get', 'suppliers/options'],
-        ['get', 'items'], ['get', 'items/1'], ['get', 'items/low-stock'], ['get', 'items/summary'],
-        ['get', 'transactions'], ['get', 'transactions/items'], ['post', 'transactions'],
+        ['get', 'me'], ['post', 'profile'], ['post', 'profile/password'],
+        ['get', 'categories/options'], ['get', 'suppliers/options'],
+        ['get', 'items'], ['get', 'items/1'], ['get', 'items/1/history'],
+        ['get', 'items/low-stock'], ['get', 'items/summary'],
+        ['get', 'transactions'], ['get', 'transactions/trend'],
+        ['get', 'transactions/items'], ['post', 'transactions'],
     ];
 
     /** Rute khusus Admin. */
@@ -23,8 +26,10 @@ class FiltersTest extends GudangFeatureTestCase
         ['post', 'categories/1/update'], ['post', 'categories/1/delete'],
         ['get', 'suppliers'], ['get', 'suppliers/1'], ['post', 'suppliers'],
         ['post', 'suppliers/1/update'], ['post', 'suppliers/1/delete'],
-        ['get', 'users'], ['get', 'users/1'], ['post', 'users/2/role'], ['post', 'users/2/delete'],
-        ['post', 'items'], ['post', 'items/1/update'], ['post', 'items/1/delete'],
+        ['get', 'users'], ['post', 'users'], ['get', 'users/1'],
+        ['post', 'users/2/role'], ['post', 'users/2/reset-password'], ['post', 'users/2/delete'],
+        ['get', 'items/export'], ['post', 'items'], ['post', 'items/1/update'], ['post', 'items/1/delete'],
+        ['get', 'transactions/export'], ['post', 'transactions/opname'],
     ];
 
     protected function setUp(): void
@@ -67,22 +72,27 @@ class FiltersTest extends GudangFeatureTestCase
     public function testSessionPalsuDenganRoleAdminTapiDatabaseStaffTetapDitolak(): void
     {
         // user 2 adalah staff di database; session dipalsukan role admin
-        $this->withSession(['user_id' => 2, 'role' => 'admin'])->get('users')->assertStatus(403);
+        $this->withSession(['user_id' => 2, 'role' => 'admin', 'session_version' => 1])->get('users')->assertStatus(403);
     }
 
     public function testRoleDibacaUlangDariDatabaseSetiapRequest(): void
     {
         // session lama bilang staff, database bilang admin (baru dipromosikan)
-        $this->withSession(['user_id' => 1, 'role' => 'staff'])->get('users')->assertStatus(200);
+        $this->withSession(['user_id' => 1, 'role' => 'staff', 'session_version' => 1])->get('users')->assertStatus(200);
 
         // Admin diturunkan menjadi staff: akses langsung hilang tanpa login ulang
         $this->db->table('users')->where('id', 1)->update(['role' => 'staff']);
-        $this->withSession(['user_id' => 1, 'role' => 'admin'])->get('users')->assertStatus(403);
+        $this->withSession(['user_id' => 1, 'role' => 'admin', 'session_version' => 1])->get('users')->assertStatus(403);
+    }
+
+    public function testSesiTanpaSessionVersionDitolak(): void
+    {
+        $this->withSession(['user_id' => 1, 'role' => 'admin'])->get('items')->assertStatus(401);
     }
 
     public function testAkunYangSudahDihapusTidakBisaMemakaiSessionLama(): void
     {
-        $this->withSession(['user_id' => 999, 'role' => 'admin'])->get('items')->assertStatus(401);
+        $this->withSession(['user_id' => 999, 'role' => 'admin', 'session_version' => 1])->get('items')->assertStatus(401);
     }
 
     public function testNilaiUserIdAneh(): void
@@ -94,8 +104,16 @@ class FiltersTest extends GudangFeatureTestCase
 
     public function testResponsMemuatHeaderKeamanan(): void
     {
-        $result = $this->get('csrf');
+        $result   = $this->get('login');
+        $response = $result->response();
 
-        $this->assertNotEmpty($result->response()->getHeaderLine('X-Content-Type-Options'));
+        $this->assertNotEmpty($response->getHeaderLine('X-Content-Type-Options'));
+        $this->assertNotEmpty($response->getHeaderLine('X-Frame-Options'));
+        $this->assertTrue($response->getCSP()->enabled());
+
+        $response->getCSP()->finalize($response);
+        $cspHeader = $response->getHeaderLine('Content-Security-Policy');
+        $this->assertStringContainsString("default-src 'self'", $cspHeader);
+        $this->assertStringContainsString("object-src 'none'", $cspHeader);
     }
 }

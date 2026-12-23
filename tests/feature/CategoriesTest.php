@@ -49,7 +49,7 @@ class CategoriesTest extends GudangFeatureTestCase
 
     public function testDetailDanTidakDitemukan(): void
     {
-        $this->assertSame('Sembako', $this->json($this->asAdmin()->get('categories/1'))['data']['name']);
+        $this->assertSame('Sembako', $this->json($this->asAdmin()->get('categories/1'))['data']['category']['name']);
         $this->asAdmin()->get('categories/9999')->assertStatus(404);
     }
 
@@ -58,7 +58,7 @@ class CategoriesTest extends GudangFeatureTestCase
         $result = $this->asAdmin()->post('categories', ['name' => '  Frozen Food ', 'description' => 'Nugget, sosis']);
 
         $result->assertStatus(201);
-        $data = $this->json($result)['data'];
+        $data = $this->json($result)['data']['category'];
         $this->assertSame('Frozen Food', $data['name']);
         $this->assertSame(0, (int) $data['item_count']);
         $this->assertNotNull($this->db->table('categories')->where('name', 'Frozen Food')->get()->getRowArray());
@@ -104,7 +104,7 @@ class CategoriesTest extends GudangFeatureTestCase
         $result = $this->asAdmin()->post('categories/3/update', ['name' => 'Snack', 'description' => 'Camilan']);
 
         $result->assertStatus(200);
-        $this->assertSame('Snack', $this->json($result)['data']['name']);
+        $this->assertSame('Snack', $this->json($result)['data']['category']['name']);
     }
 
     public function testUbahDenganNamaSendiriBoleh(): void

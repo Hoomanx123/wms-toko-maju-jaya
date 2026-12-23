@@ -22,6 +22,9 @@ abstract class MasterDataController extends ApiController
     /** Nama untuk pesan, misalnya "Kategori". */
     abstract protected function label(): string;
 
+    /** Kunci pembungkus JSON tunggal, misalnya "category". */
+    abstract protected function resourceKey(): string;
+
     /** GET {resource}?q=&page= : daftar berpaginasi (Admin). */
     public function index(): ResponseInterface
     {
@@ -54,7 +57,7 @@ abstract class MasterDataController extends ApiController
 
         $row = $this->model->findForShow($id);
 
-        return $row ? $this->success($row) : $this->failure($this->label() . ' tidak ditemukan.', 404);
+        return $row ? $this->success([$this->resourceKey() => $row]) : $this->failure($this->label() . ' tidak ditemukan.', 404);
     }
 
     /** POST {resource} : tambah (Admin). */
@@ -69,8 +72,9 @@ abstract class MasterDataController extends ApiController
             return $this->failure('Format data tidak valid.', 400);
         }
 
+        $payload = $this->payload($input);
         try {
-            $id = $this->model->useRules()->insert($this->payload($input));
+            $id = $this->model->useRules()->insert($payload);
         } catch (DatabaseException) {
             return $this->failure('Data bentrok dengan data lain. Silakan coba lagi.', 409);
         }
@@ -79,7 +83,11 @@ abstract class MasterDataController extends ApiController
             return $this->failure('Data ' . strtolower($this->label()) . ' tidak valid.', 422, $this->model->errors());
         }
 
-        return $this->success($this->model->findForShow((int) $id), $this->label() . ' berhasil ditambahkan.', 201);
+        $this->auditSecurity($this->resourceKey() . '.created', $this->resourceKey(), (int) $id, [
+            'name' => $payload['name'] ?? null,
+        ]);
+
+        return $this->success([$this->resourceKey() => $this->model->findForShow((int) $id)], $this->label() . ' berhasil ditambahkan.', 201);
     }
 
     /** POST {resource}/(id)/update : ubah (Admin). */
@@ -89,7 +97,8 @@ abstract class MasterDataController extends ApiController
             return $denied;
         }
 
-        if ($this->model->find($id) === null) {
+        $existing = $this->model->find($id);
+        if ($existing === null) {
             return $this->failure($this->label() . ' tidak ditemukan.', 404);
         }
 
@@ -98,8 +107,9 @@ abstract class MasterDataController extends ApiController
             return $this->failure('Format data tidak valid.', 400);
         }
 
+        $payload = $this->payload($input);
         try {
-            $ok = $this->model->useRules($id)->update($id, $this->payload($input));
+            $ok = $this->model->useRules($id)->update($id, $payload);
         } catch (DatabaseException) {
             return $this->failure('Data bentrok dengan data lain. Silakan coba lagi.', 409);
         }
@@ -108,7 +118,12 @@ abstract class MasterDataController extends ApiController
             return $this->failure('Data ' . strtolower($this->label()) . ' tidak valid.', 422, $this->model->errors());
         }
 
-        return $this->success($this->model->findForShow($id), $this->label() . ' berhasil diperbarui.');
+        $this->auditSecurity($this->resourceKey() . '.updated', $this->resourceKey(), $id, [
+            'old_name' => $existing['name'] ?? null,
+            'new_name' => $payload['name'] ?? null,
+        ]);
+
+        return $this->success([$this->resourceKey() => $this->model->findForShow($id)], $this->label() . ' berhasil diperbarui.');
     }
 
     /** POST {resource}/(id)/delete : hapus (Admin), ditolak bila masih dipakai barang. */
@@ -118,7 +133,8 @@ abstract class MasterDataController extends ApiController
             return $denied;
         }
 
-        if ($this->model->find($id) === null) {
+        $existing = $this->model->find($id);
+        if ($existing === null) {
             return $this->failure($this->label() . ' tidak ditemukan.', 404);
         }
 
@@ -138,6 +154,10 @@ abstract class MasterDataController extends ApiController
         if ($deleted === false) {
             return $this->failure($message, 409);
         }
+
+        $this->auditSecurity($this->resourceKey() . '.deleted', $this->resourceKey(), $id, [
+            'name' => $existing['name'] ?? null,
+        ]);
 
         return $this->success(null, $this->label() . ' berhasil dihapus.');
     }

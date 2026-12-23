@@ -104,4 +104,14 @@ class Cookie extends BaseConfig
      * @see https://tools.ietf.org/html/rfc2616#section-2.2
      */
     public bool $raw = false;
+
+    public function __construct()
+    {
+        parent::__construct();
+
+        // Cookie sesi & CSRF wajib memakai flag Secure di produksi HTTPS (override eksplisit lewat .env bila diperlukan)
+        $defaultSecure = ENVIRONMENT === 'production';
+        $envSecure     = filter_var(env('cookie.secure', $defaultSecure), FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
+        $this->secure  = $envSecure ?? $defaultSecure;
+    }
 }

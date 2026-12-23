@@ -65,6 +65,12 @@ class StockService
             ]);
         }
 
+        if (! $this->isWithinReasonableDateRange($date)) {
+            return $this->failure(422, 'Data transaksi tidak valid.', [
+                'transaction_date' => 'Tanggal transaksi di luar rentang yang diizinkan (2000-01-01 s.d. besok).',
+            ]);
+        }
+
         if (array_key_exists('notes', $input) && $input['notes'] !== null && ! is_string($input['notes'])) {
             return $this->failure(422, 'Data transaksi tidak valid.', [
                 'notes' => 'Catatan harus berupa teks.',
@@ -151,7 +157,10 @@ class StockService
                 'item_id'          => $itemId,
                 'user_id'          => $userId,
                 'type'             => $data['type'],
+                'movement_kind'    => 'regular',
                 'quantity'         => $quantity,
+                'stock_before'     => $before,
+                'stock_after'      => $after,
                 'transaction_date' => $date,
                 'notes'            => $notes,
                 'created_at'       => $createdAt,
@@ -190,8 +199,11 @@ class StockService
                         'item_id'          => $itemId,
                         'user_id'          => $userId,
                         'type'             => $data['type'],
+                        'movement_kind'    => 'regular',
                         'type_label'       => $data['type'] === 'in' ? 'Masuk' : 'Keluar',
                         'quantity'         => $quantity,
+                        'stock_before'     => $before,
+                        'stock_after'      => $after,
                         'transaction_date' => $date,
                         'notes'            => $notes,
                         'created_at'       => $createdAt,
@@ -204,6 +216,217 @@ class StockService
                         'stock_before'=> $before,
                         'stock_after' => $after,
                         'low_stock'   => $lowStock,
+                    ],
+                ],
+            ];
+        } catch (Throwable $e) {
+            $this->db->transRollback();
+
+            throw $e;
+        }
+    }
+
+    /**
+     * Record a physical stock opname / adjustment atomically.
+     *
+     * @return array{ok:bool,status:int,message:string,errors:array,data?:array}
+     */
+    public function opname(array $input, int $userId): array
+    {
+        $today   = date('Y-m-d');
+        $rawDate = $input['transaction_date'] ?? null;
+        if (! array_key_exists('transaction_date', $input) || $rawDate === null || $rawDate === '') {
+            $date = $today;
+        } elseif (is_string($rawDate)) {
+            $date = trim($rawDate);
+            if ($date === '') {
+                $date = $today;
+            }
+        } else {
+            $date = '';
+        }
+
+        $reason   = is_string($input['reason'] ?? null) ? trim($input['reason']) : '';
+        $rawNotes = $input['notes'] ?? null;
+        $notes    = is_string($rawNotes) ? trim($rawNotes) : null;
+        if ($notes === '') {
+            $notes = null;
+        }
+
+        $data = [
+            'item_id'          => $this->scalarInput($input['item_id'] ?? null),
+            'actual_stock'     => $this->scalarInput($input['actual_stock'] ?? null),
+            'reason'           => $reason,
+            'transaction_date' => $date,
+        ];
+
+        $validator = \Config\Services::validation(null, false);
+        $validator->setRules([
+            'item_id' => [
+                'rules'  => 'required|integer|greater_than[0]|is_not_unique[items.id]',
+                'errors' => [
+                    'required'      => 'Barang wajib dipilih.',
+                    'integer'       => 'Barang tidak valid.',
+                    'greater_than'  => 'Barang tidak valid.',
+                    'is_not_unique' => 'Barang tidak ditemukan.',
+                ],
+            ],
+            'actual_stock' => [
+                'rules'  => 'required|integer|greater_than_equal_to[0]|less_than_equal_to[' . ItemModel::MAX_STOCK . ']',
+                'errors' => [
+                    'required'              => 'Stok fisik wajib diisi.',
+                    'integer'               => 'Stok fisik harus berupa bilangan bulat.',
+                    'greater_than_equal_to' => 'Stok fisik tidak boleh negatif.',
+                    'less_than_equal_to'    => 'Stok fisik melewati batas bilangan bulat.',
+                ],
+            ],
+            'reason' => [
+                'rules'  => 'required|max_length[120]',
+                'errors' => [
+                    'required'   => 'Alasan penyesuaian wajib diisi.',
+                    'max_length' => 'Alasan maksimal 120 karakter.',
+                ],
+            ],
+        ]);
+
+        if (! $validator->run($data)) {
+            return $this->failure(422, 'Data stock opname tidak valid.', $validator->getErrors());
+        }
+
+        if (! $this->isValidDate($date)) {
+            return $this->failure(422, 'Data stock opname tidak valid.', [
+                'transaction_date' => 'Tanggal opname harus berupa tanggal YYYY-MM-DD yang valid.',
+            ]);
+        }
+
+        if (! $this->isWithinReasonableDateRange($date)) {
+            return $this->failure(422, 'Data stock opname tidak valid.', [
+                'transaction_date' => 'Tanggal opname di luar rentang yang diizinkan (2000-01-01 s.d. besok).',
+            ]);
+        }
+
+        if (array_key_exists('notes', $input) && $input['notes'] !== null && ! is_string($input['notes'])) {
+            return $this->failure(422, 'Data stock opname tidak valid.', [
+                'notes' => 'Catatan harus berupa teks.',
+            ]);
+        }
+
+        $itemId      = $this->positiveInt($data['item_id']);
+        $actualStock = $this->nonNegativeInt($data['actual_stock']);
+        if ($itemId === null) {
+            return $this->failure(422, 'Data stock opname tidak valid.', ['item_id' => 'Barang tidak valid.']);
+        }
+        if ($actualStock === null) {
+            return $this->failure(422, 'Data stock opname tidak valid.', ['actual_stock' => 'Stok fisik tidak valid.']);
+        }
+
+        if (! $this->db->transBegin()) {
+            return $this->failure(500, 'Transaksi database tidak dapat dimulai.');
+        }
+
+        try {
+            if ($this->db->table('users')->where('id', $userId)->countAllResults() === 0) {
+                $this->db->transRollback();
+
+                return $this->failure(422, 'Pengguna pencatat tidak valid.', [
+                    'user_id' => 'Pengguna pencatat tidak ditemukan.',
+                ]);
+            }
+
+            $table = $this->db->prefixTable('items');
+            $lock  = $this->db->DBDriver === 'MySQLi' ? ' FOR UPDATE' : '';
+            $query = $this->db->query(
+                "SELECT id, code, name, unit, stock, min_stock FROM {$table} WHERE id = ?" . $lock,
+                [$itemId]
+            );
+
+            $item = $query ? $query->getRowArray() : null;
+            if ($item === null) {
+                $this->db->transRollback();
+
+                return $this->failure(422, 'Data stock opname tidak valid.', ['item_id' => 'Barang tidak ditemukan.']);
+            }
+
+            $before = (int) $item['stock'];
+            $diff   = $actualStock - $before;
+            if ($diff === 0) {
+                $this->db->transRollback();
+
+                return $this->failure(422, 'Stok fisik sudah sama dengan stok sistem.', [
+                    'actual_stock' => 'Tidak ada selisih stok untuk disesuaikan.',
+                ]);
+            }
+
+            $type          = $diff > 0 ? 'in' : 'out';
+            $quantity      = abs($diff);
+            $combinedNotes = mb_substr("[Opname: {$reason}]" . ($notes !== null ? " {$notes}" : ''), 0, 255);
+
+            $updated = $this->db->table('items')
+                ->where('id', $itemId)
+                ->where('stock', $before)
+                ->update([
+                    'stock'      => $actualStock,
+                    'updated_at' => date('Y-m-d H:i:s'),
+                ]);
+
+            if ($updated === false || $this->db->affectedRows() !== 1) {
+                $this->db->transRollback();
+
+                return $this->failure(500, 'Penyesuaian stok gagal disimpan.');
+            }
+
+            $createdAt = date('Y-m-d H:i:s');
+            $inserted  = $this->db->table('stock_transactions')->insert([
+                'item_id'          => $itemId,
+                'user_id'          => $userId,
+                'type'             => $type,
+                'movement_kind'    => 'opname',
+                'quantity'         => $quantity,
+                'stock_before'     => $before,
+                'stock_after'      => $actualStock,
+                'transaction_date' => $date,
+                'notes'            => $combinedNotes,
+                'created_at'       => $createdAt,
+            ]);
+
+            if ($inserted === false || ! $this->db->transStatus() || ! $this->db->transCommit()) {
+                $this->db->transRollback();
+
+                return $this->failure(500, 'Riwayat stock opname gagal disimpan.');
+            }
+
+            $lowStock = $actualStock <= (int) $item['min_stock'];
+
+            return [
+                'ok'      => true,
+                'status'  => 201,
+                'message' => $lowStock
+                    ? 'Stock opname berhasil dicatat. Stok barang menipis.'
+                    : 'Stock opname berhasil dicatat.',
+                'errors'  => [],
+                'data'    => [
+                    'transaction' => [
+                        'id'               => (int) $this->db->insertID(),
+                        'item_id'          => $itemId,
+                        'user_id'          => $userId,
+                        'type'             => $type,
+                        'movement_kind'    => 'opname',
+                        'type_label'       => $type === 'in' ? 'Opname (+)' : 'Opname (−)',
+                        'quantity'         => $quantity,
+                        'stock_before'     => $before,
+                        'stock_after'      => $actualStock,
+                        'transaction_date' => $date,
+                        'notes'            => $combinedNotes,
+                        'created_at'       => $createdAt,
+                    ],
+                    'item' => [
+                        'id'           => (int) $item['id'],
+                        'code'         => $item['code'],
+                        'name'         => $item['name'],
+                        'unit'         => $item['unit'],
+                        'stock_before' => $before,
+                        'stock_after'  => $actualStock,
+                        'low_stock'    => $lowStock,
                     ],
                 ],
             ];
@@ -231,18 +454,28 @@ class StockService
 
     private function positiveInt(mixed $value): ?int
     {
+        $number = $this->nonNegativeInt($value);
+
+        return $number !== null && $number > 0 ? $number : null;
+    }
+
+    private function nonNegativeInt(mixed $value): ?int
+    {
         if (! is_int($value) && ! (is_string($value) && ctype_digit($value))) {
             return null;
         }
 
         $normalized = ltrim((string) $value, '0');
-        if ($normalized === '' || strlen($normalized) > 10) {
+        if ($normalized === '') {
+            return 0;
+        }
+        if (strlen($normalized) > 10) {
             return null;
         }
 
         $number = (int) $normalized;
 
-        return $number > 0 && $number <= ItemModel::MAX_STOCK ? $number : null;
+        return $number >= 0 && $number <= ItemModel::MAX_STOCK ? $number : null;
     }
 
     private function isValidDate(string $date): bool
@@ -253,5 +486,12 @@ class StockService
         return $parsed !== false
             && $parsed->format('Y-m-d') === $date
             && ($errors === false || ($errors['warning_count'] === 0 && $errors['error_count'] === 0));
+    }
+
+    private function isWithinReasonableDateRange(string $date): bool
+    {
+        $maxDate = date('Y-m-d', strtotime('+1 day'));
+
+        return $date >= '2000-01-01' && $date <= $maxDate;
     }
 }

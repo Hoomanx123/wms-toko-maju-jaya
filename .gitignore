@@ -124,3 +124,9 @@ _modules/*
 
 /results/
 /phpunit.xml
+
+#-------------------------
+# Node / Vite
+#-------------------------
+node_modules/
+/public/hot
