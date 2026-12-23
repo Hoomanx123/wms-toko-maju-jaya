@@ -26,6 +26,7 @@ import {
   formatNumber,
   showToast,
 } from '../lib/api';
+import { expiryPillClass, expiryStatusLabel } from '../lib/expiry';
 import type {
   ItemAuditLog,
   ItemRecord,
@@ -52,6 +53,7 @@ const AUDIT_FIELD_LABELS: Record<string, string> = {
   min_stock: 'Stok Minimum',
   purchase_price: 'Harga Beli',
   selling_price: 'Harga Jual',
+  expired_at: 'Kadaluarsa',
 };
 
 interface ItemsPageProps {
@@ -74,6 +76,7 @@ interface ItemFormState {
   min_stock: string;
   purchase_price: string;
   selling_price: string;
+  expired_at: string;
 }
 
 const EMPTY_FORM: ItemFormState = {
@@ -86,6 +89,7 @@ const EMPTY_FORM: ItemFormState = {
   min_stock: '0',
   purchase_price: '0',
   selling_price: '0',
+  expired_at: '',
 };
 
 export function ItemsPage({ isAdmin, onStartTransaction }: ItemsPageProps) {
@@ -98,6 +102,7 @@ export function ItemsPage({ isAdmin, onStartTransaction }: ItemsPageProps) {
   const [debouncedQuery, setDebouncedQuery] = useState('');
   const [categoryId, setCategoryId] = useState('');
   const [stockStatus, setStockStatus] = useState('');
+  const [expiryStatus, setExpiryStatus] = useState('');
   const [sort, setSort] = useState('name_asc');
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -142,6 +147,7 @@ export function ItemsPage({ isAdmin, onStartTransaction }: ItemsPageProps) {
           q: debouncedQuery,
           category_id: categoryId,
           stock_status: stockStatus,
+          expiry_status: expiryStatus,
           sort,
           page: targetPage,
         });
@@ -155,12 +161,12 @@ export function ItemsPage({ isAdmin, onStartTransaction }: ItemsPageProps) {
         setLoading(false);
       }
     },
-    [categoryId, debouncedQuery, page, sort, stockStatus],
+    [categoryId, debouncedQuery, expiryStatus, page, sort, stockStatus],
   );
 
   useEffect(() => {
     loadItems(page);
-  }, [debouncedQuery, categoryId, stockStatus, sort, page, loadItems]);
+  }, [debouncedQuery, categoryId, stockStatus, expiryStatus, sort, page, loadItems]);
 
   const loadItemHistoryPage = async (item: ItemRecord, txPage = 1) => {
     setHistoryLoading(true);
@@ -230,6 +236,7 @@ export function ItemsPage({ isAdmin, onStartTransaction }: ItemsPageProps) {
         min_stock: String(record.min_stock ?? 0),
         purchase_price: String(record.purchase_price ?? 0),
         selling_price: String(record.selling_price ?? 0),
+        expired_at: record.expired_at ?? '',
       });
       setEditorOpen(true);
     } catch (error) {
@@ -251,6 +258,7 @@ export function ItemsPage({ isAdmin, onStartTransaction }: ItemsPageProps) {
       min_stock: Number(form.min_stock),
       purchase_price: form.purchase_price,
       selling_price: form.selling_price,
+      expired_at: form.expired_at || '',
     };
     if (!editingItem) {
       payload.stock = Number(form.stock);
@@ -290,12 +298,15 @@ export function ItemsPage({ isAdmin, onStartTransaction }: ItemsPageProps) {
     }
   };
 
-  const hasFilters = Boolean(queryInput.trim() || categoryId || stockStatus || sort !== 'name_asc');
+  const hasFilters = Boolean(
+    queryInput.trim() || categoryId || stockStatus || expiryStatus || sort !== 'name_asc',
+  );
   const resetFilters = () => {
     setQueryInput('');
     setDebouncedQuery('');
     setCategoryId('');
     setStockStatus('');
+    setExpiryStatus('');
     setSort('name_asc');
     setPage(1);
   };
@@ -305,10 +316,11 @@ export function ItemsPage({ isAdmin, onStartTransaction }: ItemsPageProps) {
       q: debouncedQuery,
       category_id: categoryId,
       stock_status: stockStatus,
+      expiry_status: expiryStatus,
       sort,
     });
     return `items/export${qs ? `?${qs}` : ''}`;
-  }, [categoryId, debouncedQuery, sort, stockStatus]);
+  }, [categoryId, debouncedQuery, expiryStatus, sort, stockStatus]);
 
   const [exporting, setExporting] = useState(false);
 
@@ -331,7 +343,7 @@ export function ItemsPage({ isAdmin, onStartTransaction }: ItemsPageProps) {
     return sell - buy;
   }, [form.purchase_price, form.selling_price]);
 
-  const colCount = isAdmin ? 11 : 10;
+  const colCount = isAdmin ? 12 : 11;
 
   return (
     <div className="crud-page">
@@ -434,6 +446,23 @@ export function ItemsPage({ isAdmin, onStartTransaction }: ItemsPageProps) {
 
             <select
               className="form-select w-auto"
+              aria-label="Filter status kadaluarsa"
+              value={expiryStatus}
+              onChange={(e) => {
+                setExpiryStatus(e.target.value);
+                setPage(1);
+              }}
+            >
+              <option value="">Semua kadaluarsa</option>
+              <option value="attention">Perlu perhatian (≤ 30 hari)</option>
+              <option value="expired">Sudah kadaluarsa</option>
+              <option value="expiring_soon">Segera (1–30 hari)</option>
+              <option value="safe">Aman (&gt; 30 hari)</option>
+              <option value="none">Tanpa tanggal</option>
+            </select>
+
+            <select
+              className="form-select w-auto"
               aria-label="Urutkan barang"
               value={sort}
               onChange={(e) => {
@@ -470,6 +499,7 @@ export function ItemsPage({ isAdmin, onStartTransaction }: ItemsPageProps) {
                 <th>Satuan</th>
                 <th>Stok</th>
                 <th>Stok Min</th>
+                <th>Kadaluarsa</th>
                 {isAdmin ? <th className="text-end">Harga Beli</th> : null}
                 <th className="text-end">Harga Jual</th>
                 <th>Aksi</th>
@@ -512,26 +542,38 @@ export function ItemsPage({ isAdmin, onStartTransaction }: ItemsPageProps) {
                   return (
                     <tr key={item.id}>
                       <td>{rowNo}</td>
-                      <td>
+                      <td className="text-nowrap">
                         <span className="wms-code-chip num">{item.code}</span>
                       </td>
                       <td className="fw-medium">{item.name}</td>
-                      <td>
+                      <td className="text-nowrap">
                         <span className="wms-cat-chip">{item.category_name}</span>
                       </td>
                       <td>{item.supplier_name}</td>
-                      <td>{item.unit}</td>
-                      <td className="num">
+                      <td className="text-nowrap">{item.unit}</td>
+                      <td className="num text-nowrap">
                         <span className={`pill ${low ? 'pill-low' : 'pill-ok'}`}>
                           <span className="num">{item.stock}</span>
                           {isEmpty ? ' Habis' : low ? ' Menipis' : ''}
                         </span>
                       </td>
-                      <td className="num">{item.min_stock}</td>
+                      <td className="num text-nowrap">{item.min_stock}</td>
+                      <td className="text-nowrap">
+                        {item.expired_at ? (
+                          <div className="expiry-cell">
+                            <span className="num">{formatDateId(item.expired_at)}</span>
+                            <span className={`pill ${expiryPillClass(item.expiry_status)}`}>
+                              {expiryStatusLabel(item.expiry_status, item.days_until_expiry)}
+                            </span>
+                          </div>
+                        ) : (
+                          <span className="text-muted">-</span>
+                        )}
+                      </td>
                       {isAdmin ? (
-                        <td className="num text-end">{formatMoney(item.purchase_price)}</td>
+                        <td className="num text-end text-nowrap">{formatMoney(item.purchase_price)}</td>
                       ) : null}
-                      <td className="num text-end">{formatMoney(item.selling_price)}</td>
+                      <td className="num text-end text-nowrap">{formatMoney(item.selling_price)}</td>
                       <td className="text-nowrap">
                         <button
                           type="button"
@@ -771,6 +813,33 @@ export function ItemsPage({ isAdmin, onStartTransaction }: ItemsPageProps) {
                 value={form.selling_price}
                 onChange={(e) => setForm((f) => ({ ...f, selling_price: e.target.value }))}
               />
+            </div>
+
+            <div className="wms-form-span-2">
+              <label className="form-label" htmlFor="item-expired-at">
+                Tanggal kadaluarsa (opsional)
+              </label>
+              <div className="expiry-date-row">
+                <input
+                  id="item-expired-at"
+                  className="form-control"
+                  type="date"
+                  value={form.expired_at}
+                  onChange={(e) => setForm((f) => ({ ...f, expired_at: e.target.value }))}
+                />
+                {form.expired_at ? (
+                  <button
+                    type="button"
+                    className="btn btn-outline-secondary text-nowrap"
+                    onClick={() => setForm((f) => ({ ...f, expired_at: '' }))}
+                  >
+                    Kosongkan
+                  </button>
+                ) : null}
+              </div>
+              <div className="form-text">
+                Kosongkan untuk barang yang tidak memiliki tanggal kadaluarsa.
+              </div>
             </div>
 
             {marginPreview !== null ? (

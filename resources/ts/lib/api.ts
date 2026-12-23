@@ -24,7 +24,7 @@ export function getBootstrap(): BootstrapData {
   cachedBootstrap = {
     baseUrl: metaBase,
     page,
-    title: document.title.replace(/\s*\|\s*Toko Maju Jaya\s*$/, '') || 'WMS',
+    title: document.title.replace(/\s*(?:—\s*Maju Jaya WMS|\|\s*Toko Maju Jaya)\s*$/, '') || 'WMS',
     active: page,
     user: null,
     flash: {},

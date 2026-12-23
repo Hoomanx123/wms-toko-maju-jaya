@@ -12,11 +12,14 @@ export type PageKey =
 
 export type UserRole = 'admin' | 'staff';
 
+export type ExpiryStatus = 'none' | 'expired' | 'expiring_soon' | 'safe';
+
 export interface AuthUser {
   id: number;
   name: string;
   email?: string;
   role: UserRole;
+  avatar_url?: string | null;
   created_at?: string;
 }
 
@@ -33,20 +36,39 @@ export interface LowStockItem {
   unit: string;
   stock: number | string;
   min_stock: number | string;
+  expired_at?: string | null;
+  expiry_status?: ExpiryStatus;
+  days_until_expiry?: number | null;
   supplier_name: string;
   supplier_phone?: string | null;
+}
+
+export interface ExpiringItem {
+  id?: number;
+  code: string;
+  name: string;
+  unit: string;
+  stock: number | string;
+  min_stock: number | string;
+  expired_at?: string | null;
+  expiry_status?: ExpiryStatus;
+  days_until_expiry?: number | null;
+  supplier_name?: string;
 }
 
 export interface DashboardSummary {
   total_items: number;
   total_stock: number;
   low_stock_count: number;
+  expired_count?: number;
+  expiring_soon_count?: number;
   today_transactions: number;
   today_in?: number;
   today_out?: number;
   total_inventory_value?: number;
   total_potential_revenue?: number;
   low_stock_items: LowStockItem[];
+  expiring_items?: ExpiringItem[];
 }
 
 export interface TrendDay {
@@ -91,6 +113,9 @@ export interface ItemRecord {
   min_stock: number;
   purchase_price?: number | string;
   selling_price: number | string;
+  expired_at?: string | null;
+  expiry_status?: ExpiryStatus;
+  days_until_expiry?: number | null;
 }
 
 export interface ItemAuditChange {

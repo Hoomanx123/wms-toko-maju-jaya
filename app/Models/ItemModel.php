@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Libraries\ExpiryHelper;
 use CodeIgniter\Model;
 
 class ItemModel extends Model
@@ -10,9 +11,10 @@ class ItemModel extends Model
     public const MAX_STOCK               = 2147483647;
     public const MAX_OPTIONS             = 200;
     public const MAX_LOW_STOCK           = 200;
+    public const MAX_EXPIRING            = 200;
     public const MAX_EXPORT_ROWS         = 5000;
     public const ADMIN_RELATION_FIELDS   = 'items.*, categories.name AS category_name, suppliers.name AS supplier_name';
-    public const STAFF_RELATION_FIELDS   = 'items.id, items.category_id, items.supplier_id, items.code, items.name, items.unit, items.stock, items.min_stock, items.selling_price, items.created_at, items.updated_at, categories.name AS category_name, suppliers.name AS supplier_name';
+    public const STAFF_RELATION_FIELDS   = 'items.id, items.category_id, items.supplier_id, items.code, items.name, items.unit, items.stock, items.min_stock, items.selling_price, items.expired_at, items.created_at, items.updated_at, categories.name AS category_name, suppliers.name AS supplier_name';
 
     protected $table            = 'items';
     protected $primaryKey       = 'id';
@@ -29,6 +31,7 @@ class ItemModel extends Model
         'min_stock',
         'purchase_price',
         'selling_price',
+        'expired_at',
     ];
 
     protected $useTimestamps = true;
@@ -72,11 +75,11 @@ class ItemModel extends Model
             ->join('suppliers', 'suppliers.id = items.supplier_id')
             ->find($id);
 
-        return $row ?: null;
+        return $row ? ExpiryHelper::decorateRow($row) : null;
     }
 
     /**
-     * @param array{q?:mixed,category_id?:mixed,stock_status?:mixed,sort?:mixed,page?:mixed} $filters
+     * @param array{q?:mixed,category_id?:mixed,stock_status?:mixed,expiry_status?:mixed,sort?:mixed,page?:mixed} $filters
      * @return array{items:list<array<string,mixed>>,pagination:array<string,int>}
      */
     public function listWithRelations(array $filters = [], bool $includePurchasePrice = true): array
@@ -89,7 +92,7 @@ class ItemModel extends Model
         $rows    = $this->paginate($perPage, 'default', $page);
 
         return [
-            'items'      => $rows,
+            'items'      => ExpiryHelper::decorateRows($rows),
             'pagination' => [
                 'page'       => $page,
                 'per_page'   => $perPage,
@@ -102,17 +105,19 @@ class ItemModel extends Model
     /**
      * Export matching items bounded by MAX_EXPORT_ROWS for reports/CSV.
      *
-     * @param array{q?:mixed,category_id?:mixed,stock_status?:mixed,sort?:mixed} $filters
+     * @param array{q?:mixed,category_id?:mixed,stock_status?:mixed,expiry_status?:mixed,sort?:mixed} $filters
      * @return list<array<string,mixed>>
      */
     public function exportAll(array $filters = [], int $limit = self::MAX_EXPORT_ROWS): array
     {
         $this->applyListFilters(
             $filters,
-            'items.code, items.name, items.unit, items.stock, items.min_stock, items.purchase_price, items.selling_price, categories.name AS category_name, suppliers.name AS supplier_name'
+            'items.code, items.name, items.unit, items.stock, items.min_stock, items.purchase_price, items.selling_price, items.expired_at, categories.name AS category_name, suppliers.name AS supplier_name'
         );
 
-        return $this->findAll(max(1, min(self::MAX_EXPORT_ROWS + 1, $limit)));
+        return ExpiryHelper::decorateRows(
+            $this->findAll(max(1, min(self::MAX_EXPORT_ROWS + 1, $limit)))
+        );
     }
 
     private function applyListFilters(
@@ -146,6 +151,30 @@ class ItemModel extends Model
             $this->where('items.stock', 0);
         } elseif ($stockStatus === 'ok') {
             $this->where('items.stock > items.min_stock', null, false);
+        }
+
+        $expiryStatus = $filters['expiry_status'] ?? null;
+        if (is_string($expiryStatus) && in_array($expiryStatus, ExpiryHelper::VALID_FILTERS, true)) {
+            $today   = ExpiryHelper::today();
+            $todayStr = $today->format('Y-m-d');
+            $soonStr  = $today->modify('+' . ExpiryHelper::SOON_DAYS . ' days')->format('Y-m-d');
+
+            if ($expiryStatus === 'expired') {
+                $this->where('items.expired_at IS NOT NULL', null, false)
+                    ->where('items.expired_at <=', $todayStr);
+            } elseif ($expiryStatus === 'expiring_soon') {
+                $this->where('items.expired_at IS NOT NULL', null, false)
+                    ->where('items.expired_at >', $todayStr)
+                    ->where('items.expired_at <=', $soonStr);
+            } elseif ($expiryStatus === 'attention') {
+                $this->where('items.expired_at IS NOT NULL', null, false)
+                    ->where('items.expired_at <=', $soonStr);
+            } elseif ($expiryStatus === 'safe') {
+                $this->where('items.expired_at IS NOT NULL', null, false)
+                    ->where('items.expired_at >', $soonStr);
+            } elseif ($expiryStatus === 'none') {
+                $this->where('items.expired_at IS NULL', null, false);
+            }
         }
 
         $sortMap = [
@@ -189,8 +218,8 @@ class ItemModel extends Model
     /** @return list<array<string,mixed>> */
     public function lowStock(int $limit = self::MAX_LOW_STOCK): array
     {
-        return $this->db->table('items')
-            ->select('items.id, items.code, items.name, items.unit, items.stock, items.min_stock, suppliers.name AS supplier_name, suppliers.phone AS supplier_phone')
+        $rows = $this->db->table('items')
+            ->select('items.id, items.code, items.name, items.unit, items.stock, items.min_stock, items.expired_at, suppliers.name AS supplier_name, suppliers.phone AS supplier_phone')
             ->join('suppliers', 'suppliers.id = items.supplier_id')
             ->where('items.stock <= items.min_stock', null, false)
             ->orderBy('items.stock', 'ASC')
@@ -198,14 +227,42 @@ class ItemModel extends Model
             ->limit(max(1, min(self::MAX_LOW_STOCK, $limit)))
             ->get()
             ->getResultArray();
+
+        return ExpiryHelper::decorateRows($rows);
     }
 
-    /** @return array{total_items:int,total_stock:int,low_stock_count:int,today_transactions:int,today_in:int,today_out:int,total_inventory_value?:float,total_potential_revenue?:float} */
+    /** @return list<array<string,mixed>> */
+    public function expiringItems(int $limit = 10): array
+    {
+        $today   = ExpiryHelper::today();
+        $soonStr = $today->modify('+' . ExpiryHelper::SOON_DAYS . ' days')->format('Y-m-d');
+
+        $rows = $this->db->table('items')
+            ->select('items.id, items.code, items.name, items.unit, items.stock, items.min_stock, items.expired_at, suppliers.name AS supplier_name')
+            ->join('suppliers', 'suppliers.id = items.supplier_id')
+            ->where('items.expired_at IS NOT NULL', null, false)
+            ->where('items.expired_at <=', $soonStr)
+            ->orderBy('items.expired_at', 'ASC')
+            ->orderBy('items.name', 'ASC')
+            ->limit(max(1, min(self::MAX_EXPIRING, $limit)))
+            ->get()
+            ->getResultArray();
+
+        return ExpiryHelper::decorateRows($rows, $today);
+    }
+
+    /** @return array{total_items:int,total_stock:int,low_stock_count:int,expired_count:int,expiring_soon_count:int,today_transactions:int,today_in:int,today_out:int,total_inventory_value?:float,total_potential_revenue?:float} */
     public function summary(bool $includeValuation = true): array
     {
+        $today    = ExpiryHelper::today();
+        $todayStr = $today->format('Y-m-d');
+        $soonStr  = $today->modify('+' . ExpiryHelper::SOON_DAYS . ' days')->format('Y-m-d');
+
         $select = 'COUNT(*) AS total_items, '
             . 'COALESCE(SUM(stock), 0) AS total_stock, '
-            . 'COALESCE(SUM(CASE WHEN stock <= min_stock THEN 1 ELSE 0 END), 0) AS low_stock_count';
+            . 'COALESCE(SUM(CASE WHEN stock <= min_stock THEN 1 ELSE 0 END), 0) AS low_stock_count, '
+            . "COALESCE(SUM(CASE WHEN expired_at IS NOT NULL AND expired_at <= '{$todayStr}' THEN 1 ELSE 0 END), 0) AS expired_count, "
+            . "COALESCE(SUM(CASE WHEN expired_at IS NOT NULL AND expired_at > '{$todayStr}' AND expired_at <= '{$soonStr}' THEN 1 ELSE 0 END), 0) AS expiring_soon_count";
 
         if ($includeValuation) {
             $select .= ', COALESCE(SUM(stock * purchase_price), 0) AS inventory_value, '
@@ -229,12 +286,14 @@ class ItemModel extends Model
             ->getRowArray();
 
         $result = [
-            'total_items'        => (int) ($itemTotals['total_items'] ?? 0),
-            'total_stock'        => (int) ($itemTotals['total_stock'] ?? 0),
-            'low_stock_count'    => (int) ($itemTotals['low_stock_count'] ?? 0),
-            'today_transactions' => (int) ($txToday['today_transactions'] ?? 0),
-            'today_in'           => (int) ($txToday['today_in'] ?? 0),
-            'today_out'          => (int) ($txToday['today_out'] ?? 0),
+            'total_items'         => (int) ($itemTotals['total_items'] ?? 0),
+            'total_stock'         => (int) ($itemTotals['total_stock'] ?? 0),
+            'low_stock_count'     => (int) ($itemTotals['low_stock_count'] ?? 0),
+            'expired_count'       => (int) ($itemTotals['expired_count'] ?? 0),
+            'expiring_soon_count' => (int) ($itemTotals['expiring_soon_count'] ?? 0),
+            'today_transactions'  => (int) ($txToday['today_transactions'] ?? 0),
+            'today_in'            => (int) ($txToday['today_in'] ?? 0),
+            'today_out'           => (int) ($txToday['today_out'] ?? 0),
         ];
 
         if ($includeValuation) {
@@ -333,6 +392,24 @@ class ItemModel extends Model
                     'numeric'               => 'Harga jual harus berupa angka.',
                     'greater_than_equal_to' => 'Harga jual tidak boleh negatif.',
                     'regex_match'           => 'Harga jual maksimal 2 angka di belakang koma.',
+                ],
+            ],
+            'expired_at' => [
+                'label' => 'Tanggal kadaluarsa',
+                'rules' => [
+                    'permit_empty',
+                    static function (mixed $value, ?array $data = null, ?string &$error = null, ?string $field = null): bool {
+                        if ($value === null || $value === '') {
+                            return true;
+                        }
+                        if (! is_string($value) || ! ExpiryHelper::isValidDate($value)) {
+                            $error = 'Tanggal kadaluarsa harus berupa tanggal kalender valid (YYYY-MM-DD).';
+
+                            return false;
+                        }
+
+                        return true;
+                    },
                 ],
             ],
         ];

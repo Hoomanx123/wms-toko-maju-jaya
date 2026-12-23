@@ -1,4 +1,7 @@
 <?php
+use App\Libraries\AvatarService;
+use App\Models\UserModel;
+
 helper('vite');
 
 $uiPage     = $ui_page ?? 'dashboard';
@@ -7,12 +10,17 @@ $activeMenu = $active_menu ?? $uiPage;
 $baseUrl    = rtrim(base_url('/'), '/') . '/';
 
 $userId = session()->get('user_id');
-$user   = $userId ? [
-    'id'    => (int) $userId,
-    'name'  => (string) (session()->get('name') ?? 'Pengguna'),
-    'email' => (string) (session()->get('email') ?? ''),
-    'role'  => (string) (session()->get('role') ?? 'staff'),
-] : null;
+$user   = null;
+if ($userId) {
+    $avatarPath = model(UserModel::class)->getAvatarPath((int) $userId);
+    $user       = [
+        'id'         => (int) $userId,
+        'name'       => (string) (session()->get('name') ?? 'Pengguna'),
+        'email'      => (string) (session()->get('email') ?? ''),
+        'role'       => (string) (session()->get('role') ?? 'staff'),
+        'avatar_url' => AvatarService::buildUrl($avatarPath),
+    ];
+}
 
 $flashErrors = session()->getFlashdata('errors');
 $flash = [
@@ -40,7 +48,12 @@ $bootstrap = [
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="app-base-url" content="<?= esc($baseUrl, 'attr') ?>">
-    <title><?= esc($pageTitle) ?> | Toko Maju Jaya</title>
+    <title><?= esc($pageTitle) ?> — Maju Jaya WMS</title>
+    <meta name="theme-color" content="#0F172A">
+    <link rel="icon" type="image/svg+xml" href="<?= esc(base_url('favicon.svg'), 'attr') ?>">
+    <link rel="icon" type="image/png" sizes="32x32" href="<?= esc(base_url('favicon-32x32.png'), 'attr') ?>">
+    <link rel="alternate icon" href="<?= esc(base_url('favicon.ico'), 'attr') ?>">
+    <link rel="apple-touch-icon" sizes="180x180" href="<?= esc(base_url('apple-touch-icon.png'), 'attr') ?>">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,500..800&family=Public+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">

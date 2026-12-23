@@ -13,9 +13,10 @@ class FiltersTest extends GudangFeatureTestCase
     /** Rute yang butuh login (Admin dan Staff boleh). */
     private const LOGIN_ONLY = [
         ['get', 'me'], ['post', 'profile'], ['post', 'profile/password'],
+        ['get', 'profile/avatar'], ['post', 'profile/avatar'], ['delete', 'profile/avatar'],
         ['get', 'categories/options'], ['get', 'suppliers/options'],
         ['get', 'items'], ['get', 'items/1'], ['get', 'items/1/history'],
-        ['get', 'items/low-stock'], ['get', 'items/summary'],
+        ['get', 'items/low-stock'], ['get', 'items/expiring'], ['get', 'items/summary'],
         ['get', 'transactions'], ['get', 'transactions/trend'],
         ['get', 'transactions/items'], ['post', 'transactions'],
     ];

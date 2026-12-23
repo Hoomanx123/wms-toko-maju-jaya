@@ -23,6 +23,7 @@ import {
   showToast,
   todayIso,
 } from '../lib/api';
+import { expiryPillClass, expiryStatusLabel } from '../lib/expiry';
 import type {
   DashboardSummary,
   ItemRecord,
@@ -549,6 +550,7 @@ export function ReportsPage({ isAdmin, onStartTransaction }: ReportsPageProps) {
                   <th>Kategori</th>
                   <th>Stok</th>
                   <th>Min.</th>
+                  <th>Kadaluarsa</th>
                   {isAdmin ? (
                     <>
                       <th className="text-end">Harga Beli</th>
@@ -559,10 +561,10 @@ export function ReportsPage({ isAdmin, onStartTransaction }: ReportsPageProps) {
               </thead>
               <tbody>
                 {invLoading ? (
-                  <SkeletonRows columns={isAdmin ? 7 : 5} rows={6} />
+                  <SkeletonRows columns={isAdmin ? 8 : 6} rows={6} />
                 ) : invRows.length === 0 ? (
                   <EmptyTableRow
-                    colSpan={isAdmin ? 7 : 5}
+                    colSpan={isAdmin ? 8 : 6}
                     icon={<Package size={20} strokeWidth={1.6} />}
                     title="Tidak ada barang"
                     description="Tidak ada data barang yang sesuai dengan filter laporan."
@@ -589,6 +591,18 @@ export function ReportsPage({ isAdmin, onStartTransaction }: ReportsPageProps) {
                           </span>
                         </td>
                         <td className="num">{formatNumber(item.min_stock)}</td>
+                        <td className="text-nowrap">
+                          {item.expired_at ? (
+                            <div className="expiry-cell">
+                              <span className="num">{formatDateId(item.expired_at)}</span>
+                              <span className={`pill ${expiryPillClass(item.expiry_status)}`}>
+                                {expiryStatusLabel(item.expiry_status, item.days_until_expiry)}
+                              </span>
+                            </div>
+                          ) : (
+                            <span className="text-muted">-</span>
+                          )}
+                        </td>
                         {isAdmin ? (
                           <>
                             <td className="num text-end">{formatMoney(item.purchase_price)}</td>
@@ -605,6 +619,7 @@ export function ReportsPage({ isAdmin, onStartTransaction }: ReportsPageProps) {
                   <tr className="table-light fw-semibold">
                     <td colSpan={3}>Total ({formatNumber(invRows.length)} barang ditampilkan)</td>
                     <td className="num">{formatNumber(invTotals.totalQty)}</td>
+                    <td />
                     <td />
                     {isAdmin ? (
                       <>

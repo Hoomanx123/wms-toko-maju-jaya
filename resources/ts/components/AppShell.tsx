@@ -6,13 +6,16 @@ import {
   LayoutGrid,
   LogOut,
   Menu,
+  Moon,
   Package,
+  Sun,
   Tags,
   Truck,
   UserCog,
   Users,
 } from 'lucide-react';
 import { apiRequest, appUrl, showToast } from '../lib/api';
+import { useTheme } from '../lib/theme';
 import type { AuthUser, PageKey } from '../types';
 
 interface NavItemConfig {
@@ -56,9 +59,17 @@ export function AppShell({
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
+  const [avatarBroken, setAvatarBroken] = useState(false);
+  const { theme, toggleTheme } = useTheme();
+  const isDark = theme === 'dark';
 
   const isAdmin = user.role === 'admin';
   const initial = (user.name.trim()[0] || 'P').toUpperCase();
+  const avatarUrl = !avatarBroken && user.avatar_url ? user.avatar_url : null;
+
+  useEffect(() => {
+    setAvatarBroken(false);
+  }, [user.avatar_url]);
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 4);
@@ -127,15 +138,18 @@ export function AppShell({
         <aside className={`sidebar ${sidebarOpen ? 'is-open' : ''}`}>
           <a
             href={appUrl('dashboard')}
-            className="brand"
+            className="brand brand-logo-link brand-lockup-light"
+            aria-label="Maju Jaya — Warehouse Management System"
             onClick={(event) => handleLinkClick(event, 'dashboard')}
           >
-            <span className="brand-mark">
-              <Package size={18} strokeWidth={1.5} />
-            </span>
-            <span>
-              <span className="brand-name">Toko Maju Jaya</span>
-              <span className="brand-sub">Manajemen Gudang</span>
+            <img
+              src={appUrl('brand/logo-mark-light.svg')}
+              alt=""
+              className="brand-mark-img"
+            />
+            <span className="brand-wordmark">
+              <span className="brand-wordmark-title">MAJU JAYA</span>
+              <span className="brand-wordmark-sub">WAREHOUSE MANAGEMENT SYSTEM</span>
             </span>
           </a>
 
@@ -159,7 +173,18 @@ export function AppShell({
               onNavigate('profile');
             }}
           >
-            <span className="side-avatar">{initial}</span>
+            <span className={`side-avatar ${avatarUrl ? 'has-image' : ''}`}>
+              {avatarUrl ? (
+                <img
+                  src={avatarUrl}
+                  alt=""
+                  className="avatar-img"
+                  onError={() => setAvatarBroken(true)}
+                />
+              ) : (
+                initial
+              )}
+            </span>
             <span className="side-text">
               <span className="side-name">{user.name}</span>
               <span className="side-role">{isAdmin ? 'Admin' : 'Staff Gudang'}</span>
@@ -188,6 +213,17 @@ export function AppShell({
             <div className="topbar-right">
               <button
                 type="button"
+                className="theme-toggle-btn"
+                aria-label={isDark ? 'Aktifkan mode terang' : 'Aktifkan mode malam'}
+                aria-pressed={isDark}
+                title={isDark ? 'Mode terang' : 'Mode malam'}
+                onClick={toggleTheme}
+              >
+                {isDark ? <Sun size={16} strokeWidth={1.75} /> : <Moon size={16} strokeWidth={1.75} />}
+              </button>
+
+              <button
+                type="button"
                 className="topbar-user topbar-user-btn"
                 title={`Profil ${user.name} (${isAdmin ? 'Admin' : 'Staff Gudang'})`}
                 onClick={() => {
@@ -196,9 +232,20 @@ export function AppShell({
                 }}
               >
                 <span
-                  className={`topbar-user-avatar ${isAdmin ? 'avatar-admin' : 'avatar-staff'}`}
+                  className={`topbar-user-avatar ${isAdmin ? 'avatar-admin' : 'avatar-staff'} ${
+                    avatarUrl ? 'has-image' : ''
+                  }`}
                 >
-                  {initial}
+                  {avatarUrl ? (
+                    <img
+                      src={avatarUrl}
+                      alt=""
+                      className="avatar-img"
+                      onError={() => setAvatarBroken(true)}
+                    />
+                  ) : (
+                    initial
+                  )}
                 </span>
                 <span className="topbar-user-name">{user.name}</span>
                 <span className={`topbar-role-tag ${isAdmin ? 'is-admin' : 'is-staff'}`}>

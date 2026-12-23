@@ -74,4 +74,18 @@ final class UiPagesTest extends GudangFeatureTestCase
         $this->assertStringContainsString('"total_inventory_value":', $adminBody);
         $this->assertStringContainsString('"total_potential_revenue":', $adminBody);
     }
+
+    public function testShellIncludesBrandFaviconMetaAndTitle(): void
+    {
+        $response = $this->get('login');
+        $response->assertStatus(200);
+        $body = $response->response()->getBody();
+
+        $this->assertStringContainsString('— Maju Jaya WMS</title>', $body);
+        $this->assertStringContainsString('<meta name="theme-color" content="#0F172A">', $body);
+        $this->assertStringContainsString('favicon.svg', $body);
+        $this->assertStringContainsString('favicon-32x32.png', $body);
+        $this->assertStringContainsString('favicon.ico', $body);
+        $this->assertStringContainsString('apple-touch-icon.png', $body);
+    }
 }

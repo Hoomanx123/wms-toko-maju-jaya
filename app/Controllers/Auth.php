@@ -2,6 +2,7 @@
 
 namespace App\Controllers;
 
+use App\Libraries\AvatarService;
 use App\Models\UserModel;
 use CodeIgniter\Database\Exceptions\DatabaseException;
 use CodeIgniter\HTTP\ResponseInterface;
@@ -247,6 +248,105 @@ class Auth extends ApiController
         $this->auditSecurity('auth.password.changed', 'user', $userId, ['session_version' => $nextVersion], $userId);
 
         return $this->success(null, 'Password berhasil diperbarui.');
+    }
+
+    /** GET profile/avatar : kirim foto profil pengguna yang sedang login. */
+    public function avatar(): ResponseInterface
+    {
+        if ($denied = $this->guard()) {
+            return $denied;
+        }
+
+        $service  = new AvatarService();
+        $stored   = $this->users->getAvatarPath($this->currentUserId());
+        $realPath = $service->resolveSafePath($stored);
+
+        if ($realPath === null) {
+            return $this->failure('Foto profil tidak ditemukan.', 404);
+        }
+
+        $mime = $service->detectMime($realPath);
+        if (! isset(AvatarService::ALLOWED_MIMES[$mime])) {
+            return $this->failure('Foto profil tidak ditemukan.', 404);
+        }
+
+        $bytes = @file_get_contents($realPath);
+        if ($bytes === false) {
+            return $this->failure('Foto profil tidak ditemukan.', 404);
+        }
+
+        return $this->response
+            ->setStatusCode(200)
+            ->setHeader('Content-Type', $mime)
+            ->setHeader('Content-Length', (string) strlen($bytes))
+            ->setHeader('X-Content-Type-Options', 'nosniff')
+            ->setHeader('Cache-Control', 'private, max-age=3600')
+            ->setBody($bytes);
+    }
+
+    /** POST profile/avatar : unggah/ganti foto profil akun sendiri di writable/uploads/avatars/. */
+    public function uploadAvatar(): ResponseInterface
+    {
+        if ($denied = $this->guard()) {
+            return $denied;
+        }
+
+        $file = $this->request->getFile('avatar');
+        if ($file === null) {
+            return $this->failure('File foto profil wajib dipilih.', 422, [
+                'avatar' => 'File foto profil wajib dipilih.',
+            ]);
+        }
+
+        $service = new AvatarService();
+        $result  = $service->store($file);
+        if (! $result['ok']) {
+            return $this->failure($result['message'], 422, [
+                'avatar' => $result['message'],
+            ]);
+        }
+
+        $userId  = $this->currentUserId();
+        $oldPath = $this->users->getAvatarPath($userId);
+
+        if (! $this->users->setAvatarPath($userId, $result['filename'])) {
+            $service->delete($result['filename']);
+
+            return $this->failure('Foto profil gagal disimpan ke database.', 500);
+        }
+
+        if ($oldPath !== null && $oldPath !== $result['filename']) {
+            $service->delete($oldPath);
+        }
+
+        $this->auditSecurity('auth.avatar.updated', 'user', $userId, [
+            'mime'      => $result['mime'],
+            'reencoded' => $result['reencoded'],
+        ], $userId);
+
+        return $this->success(['user' => $this->users->findPublic($userId)], 'Foto profil berhasil diperbarui.');
+    }
+
+    /** DELETE profile/avatar : hapus foto profil akun sendiri. */
+    public function deleteAvatar(): ResponseInterface
+    {
+        if ($denied = $this->guard()) {
+            return $denied;
+        }
+
+        $userId  = $this->currentUserId();
+        $oldPath = $this->users->getAvatarPath($userId);
+
+        if (! $this->users->setAvatarPath($userId, null)) {
+            return $this->failure('Foto profil gagal dihapus.', 500);
+        }
+
+        if ($oldPath !== null) {
+            (new AvatarService())->delete($oldPath);
+            $this->auditSecurity('auth.avatar.deleted', 'user', $userId, [], $userId);
+        }
+
+        return $this->success(['user' => $this->users->findPublic($userId)], 'Foto profil berhasil dihapus.');
     }
 
     /** GET csrf : token untuk request POST dari JavaScript (header X-CSRF-TOKEN) atau field form. */

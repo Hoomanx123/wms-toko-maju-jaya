@@ -2,6 +2,7 @@
 
 namespace App\Controllers;
 
+use App\Libraries\ExpiryHelper;
 use App\Models\ItemAuditLogModel;
 use App\Models\ItemModel;
 use App\Models\StockTransactionModel;
@@ -26,12 +27,13 @@ class Items extends ApiController
         }
 
         return $this->success($this->items->listWithRelations([
-            'q'            => $this->request->getGet('q'),
-            'category_id'  => $this->request->getGet('category_id'),
-            'stock_status' => $this->request->getGet('stock_status'),
-            'sort'         => $this->request->getGet('sort'),
-            'page'         => $this->request->getGet('page'),
-            'per_page'     => $this->request->getGet('per_page'),
+            'q'             => $this->request->getGet('q'),
+            'category_id'   => $this->request->getGet('category_id'),
+            'stock_status'  => $this->request->getGet('stock_status'),
+            'expiry_status' => $this->request->getGet('expiry_status'),
+            'sort'          => $this->request->getGet('sort'),
+            'page'          => $this->request->getGet('page'),
+            'per_page'      => $this->request->getGet('per_page'),
         ], $this->isAdmin()));
     }
 
@@ -46,10 +48,11 @@ class Items extends ApiController
         }
 
         $rows = $this->items->exportAll([
-            'q'            => $this->request->getGet('q'),
-            'category_id'  => $this->request->getGet('category_id'),
-            'stock_status' => $this->request->getGet('stock_status'),
-            'sort'         => $this->request->getGet('sort'),
+            'q'             => $this->request->getGet('q'),
+            'category_id'   => $this->request->getGet('category_id'),
+            'stock_status'  => $this->request->getGet('stock_status'),
+            'expiry_status' => $this->request->getGet('expiry_status'),
+            'sort'          => $this->request->getGet('sort'),
         ], ItemModel::MAX_EXPORT_ROWS + 1);
 
         if (count($rows) > ItemModel::MAX_EXPORT_ROWS) {
@@ -75,12 +78,14 @@ class Items extends ApiController
                 $buy,
                 $sell,
                 round($stock * $buy, 2),
+                $row['expired_at'] ?? '',
+                ExpiryHelper::statusLabel((string) ($row['expiry_status'] ?? 'none')),
             ];
         }, $rows);
 
         return $this->csvResponse(
             'laporan-stok-barang-' . date('Ymd') . '.csv',
-            ['Kode', 'Nama Barang', 'Kategori', 'Supplier', 'Satuan', 'Stok', 'Stok Minimum', 'Harga Beli', 'Harga Jual', 'Nilai Inventaris'],
+            ['Kode', 'Nama Barang', 'Kategori', 'Supplier', 'Satuan', 'Stok', 'Stok Minimum', 'Harga Beli', 'Harga Jual', 'Nilai Inventaris', 'Kadaluarsa', 'Status Kadaluarsa'],
             $csvRows
         );
     }
@@ -169,14 +174,18 @@ class Items extends ApiController
         }
 
         $created = $this->items->findWithRelations((int) $id);
-        $this->auditLogs->recordChange((int) $id, $this->currentUserId(), 'create', [
+        $createChanges = [
             'code'           => ['old' => null, 'new' => $data['code'] ?? ''],
             'name'           => ['old' => null, 'new' => $data['name'] ?? ''],
             'stock'          => ['old' => null, 'new' => $data['stock'] ?? 0],
             'min_stock'      => ['old' => null, 'new' => $data['min_stock'] ?? 0],
             'purchase_price' => ['old' => null, 'new' => $data['purchase_price'] ?? 0],
             'selling_price'  => ['old' => null, 'new' => $data['selling_price'] ?? 0],
-        ], (string) ($data['code'] ?? ''), (string) ($data['name'] ?? ''));
+        ];
+        if (($data['expired_at'] ?? null) !== null) {
+            $createChanges['expired_at'] = ['old' => null, 'new' => $data['expired_at']];
+        }
+        $this->auditLogs->recordChange((int) $id, $this->currentUserId(), 'create', $createChanges, (string) ($data['code'] ?? ''), (string) ($data['name'] ?? ''));
 
         $this->auditSecurity('item.created', 'item', (int) $id, [
             'code' => $data['code'] ?? '',
@@ -237,7 +246,10 @@ class Items extends ApiController
         $changes    = [];
         $intFields  = ['category_id', 'supplier_id', 'min_stock'];
         $decFields  = ['purchase_price', 'selling_price'];
-        foreach (['code', 'name', 'category_id', 'supplier_id', 'unit', 'min_stock', 'purchase_price', 'selling_price'] as $field) {
+        foreach (['code', 'name', 'category_id', 'supplier_id', 'unit', 'min_stock', 'purchase_price', 'selling_price', 'expired_at'] as $field) {
+            if ($field === 'expired_at' && ! array_key_exists('expired_at', $data)) {
+                continue;
+            }
             $rawOld = $existing[$field] ?? null;
             $rawNew = $data[$field] ?? null;
             if (in_array($field, $intFields, true)) {
@@ -325,6 +337,15 @@ class Items extends ApiController
         return $this->success($this->items->lowStock());
     }
 
+    public function expiring(): ResponseInterface
+    {
+        if ($denied = $this->guard()) {
+            return $denied;
+        }
+
+        return $this->success($this->items->expiringItems(10));
+    }
+
     public function summary(): ResponseInterface
     {
         if ($denied = $this->guard()) {
@@ -365,6 +386,11 @@ class Items extends ApiController
             }
 
             $data[$field] = $value;
+        }
+
+        // Pada update, jika key expired_at tidak dikirim, biarkan nilai lama tetap utuh.
+        if ($includeStock || array_key_exists('expired_at', $input)) {
+            $data['expired_at'] = ExpiryHelper::normalize($input['expired_at'] ?? null);
         }
 
         return $data;

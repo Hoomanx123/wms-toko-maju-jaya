@@ -7,11 +7,13 @@ import {
   Lock,
   LockKeyhole,
   Mail,
-  Package,
+  Moon,
   ShieldCheck,
+  Sun,
   UserRound,
 } from 'lucide-react';
 import { ApiError, apiRequest, appUrl, showToast } from '../lib/api';
+import { useTheme } from '../lib/theme';
 import type { FlashData } from '../types';
 
 interface AuthPageProps {
@@ -28,6 +30,8 @@ export function AuthPage({
   onSwitchMode,
 }: AuthPageProps) {
   const isRegister = mode === 'register';
+  const { theme, toggleTheme } = useTheme();
+  const isDark = theme === 'dark';
 
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -110,11 +114,16 @@ export function AuthPage({
   return (
     <div className="auth-shell">
       <aside className="auth-panel">
-        <div className="auth-brand">
-          <span className="auth-mark">
-            <Package size={18} strokeWidth={1.5} />
+        <div className="auth-brand brand-lockup-light brand-lockup-lg">
+          <img
+            src={appUrl('brand/logo-mark-light.svg')}
+            alt=""
+            className="brand-mark-img"
+          />
+          <span className="brand-wordmark">
+            <span className="brand-wordmark-title">MAJU JAYA</span>
+            <span className="brand-wordmark-sub">WAREHOUSE MANAGEMENT SYSTEM</span>
           </span>
-          <span>Toko Maju Jaya</span>
         </div>
 
         <div>
@@ -232,6 +241,17 @@ export function AuthPage({
       </aside>
 
       <main className="auth-main">
+        <button
+          type="button"
+          className="theme-toggle-btn auth-theme-toggle"
+          aria-label={isDark ? 'Aktifkan mode terang' : 'Aktifkan mode malam'}
+          aria-pressed={isDark}
+          title={isDark ? 'Mode terang' : 'Mode malam'}
+          onClick={toggleTheme}
+        >
+          {isDark ? <Sun size={16} strokeWidth={1.75} /> : <Moon size={16} strokeWidth={1.75} />}
+        </button>
+
         <svg
           className="auth-silhouette"
           viewBox="0 0 1440 400"
@@ -306,11 +326,16 @@ export function AuthPage({
         </svg>
 
         <div className="auth-wrap">
-          <div className="auth-brand-mobile">
-            <span className="brand-mark">
-              <Package size={16} strokeWidth={1.5} />
+          <div className={`auth-brand-mobile ${isDark ? 'brand-lockup-light' : 'brand-lockup-dark'}`}>
+            <img
+              src={appUrl(isDark ? 'brand/logo-mark-light.svg' : 'brand/logo-mark-dark.svg')}
+              alt=""
+              className="brand-mark-img"
+            />
+            <span className="brand-wordmark">
+              <span className="brand-wordmark-title">MAJU JAYA</span>
+              <span className="brand-wordmark-sub">WAREHOUSE MANAGEMENT SYSTEM</span>
             </span>
-            <span>Toko Maju Jaya</span>
           </div>
 
           <div className="auth-card" key={mode}>

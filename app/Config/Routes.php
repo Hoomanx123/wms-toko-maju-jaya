@@ -47,6 +47,7 @@ $routes->get('dashboard', static function () {
     $items   = model(ItemModel::class);
     $data    = $items->summary($isAdmin);
     $data['low_stock_items'] = $items->lowStock();
+    $data['expiring_items']  = $items->expiringItems(5);
     $data['title'] = 'Dashboard Gudang';
 
     return view('dashboard/index', $data);
@@ -97,11 +98,15 @@ $routes->group('', ['filter' => 'auth'], static function ($routes) {
     $routes->get('me', 'Auth::me');
     $routes->post('profile', 'Auth::updateProfile');
     $routes->post('profile/password', 'Auth::updatePassword');
+    $routes->get('profile/avatar', 'Auth::avatar');
+    $routes->post('profile/avatar', 'Auth::uploadAvatar');
+    $routes->delete('profile/avatar', 'Auth::deleteAvatar');
     $routes->get('categories/options', 'Categories::options');
     $routes->get('suppliers/options', 'Suppliers::options');
 
     $routes->get('items', 'Items::index');
     $routes->get('items/low-stock', 'Items::lowStock');
+    $routes->get('items/expiring', 'Items::expiring');
     $routes->get('items/summary', 'Items::summary');
     $routes->get('items/(:num)', 'Items::show/$1');
     $routes->get('items/(:num)/history', 'Items::history/$1');

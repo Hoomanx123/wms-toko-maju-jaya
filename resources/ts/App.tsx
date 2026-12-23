@@ -61,7 +61,7 @@ export function App() {
     if (appEl) {
       appEl.dataset.uiPage = page;
     }
-    document.title = `${PAGE_META[page]?.title ?? 'WMS'} | Toko Maju Jaya`;
+    document.title = `${PAGE_META[page]?.title ?? 'WMS'} — Maju Jaya WMS`;
   }, [page]);
 
   useEffect(() => {

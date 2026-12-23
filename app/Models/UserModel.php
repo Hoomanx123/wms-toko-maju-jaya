@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Libraries\AvatarService;
 use CodeIgniter\Model;
 
 /**
@@ -16,6 +17,7 @@ class UserModel extends Model
     public const ROLES         = ['admin', 'staff'];
     public const PER_PAGE      = 10;
     public const PUBLIC_FIELDS = 'id, name, email, role, created_at, updated_at';
+    private const PUBLIC_FIELDS_INTERNAL = 'id, name, email, role, avatar_path, created_at, updated_at';
 
     // bcrypt hanya memakai 72 byte pertama, sisanya diabaikan diam-diam
     public const PASSWORD_MAX = 72;
@@ -243,12 +245,50 @@ class UserModel extends Model
         return $row ?: null;
     }
 
-    /** Satu pengguna tanpa kolom password. */
+    /** Satu pengguna tanpa kolom password maupun path file mentah. */
     public function findPublic(int $id): ?array
     {
-        $row = $this->select(self::PUBLIC_FIELDS)->find($id);
+        $row = $this->select(self::PUBLIC_FIELDS_INTERNAL)->find($id);
 
-        return $row ?: null;
+        return $row ? $this->formatPublicRow($row) : null;
+    }
+
+    public function getAvatarPath(int $id): ?string
+    {
+        $row = $this->db->table($this->table)
+            ->select('avatar_path')
+            ->where('id', $id)
+            ->get()
+            ->getRowArray();
+
+        $path = $row['avatar_path'] ?? null;
+
+        return is_string($path) && $path !== '' ? $path : null;
+    }
+
+    public function setAvatarPath(int $id, ?string $filename): bool
+    {
+        return (bool) $this->db->table($this->table)
+            ->where('id', $id)
+            ->update([
+                'avatar_path' => $filename,
+                'updated_at'  => date('Y-m-d H:i:s'),
+            ]);
+    }
+
+    /**
+     * @param array<string,mixed> $row
+     * @return array<string,mixed>
+     */
+    private function formatPublicRow(array $row): array
+    {
+        $avatarPath = isset($row['avatar_path']) && is_string($row['avatar_path'])
+            ? $row['avatar_path']
+            : null;
+        unset($row['avatar_path']);
+        $row['avatar_url'] = AvatarService::buildUrl($avatarPath);
+
+        return $row;
     }
 
     /**
@@ -258,7 +298,7 @@ class UserModel extends Model
      */
     public function listPaged(array $filters = []): array
     {
-        $this->select(self::PUBLIC_FIELDS);
+        $this->select(self::PUBLIC_FIELDS_INTERNAL);
 
         $q = trim((string) ($filters['q'] ?? ''));
         if ($q !== '') {
@@ -278,6 +318,7 @@ class UserModel extends Model
         $page = (ctype_digit((string) $page) && (int) $page > 0) ? (int) $page : 1;
 
         $rows = $this->orderBy('name', 'ASC')->orderBy('id', 'ASC')->paginate(self::PER_PAGE, 'default', $page);
+        $rows = array_map(fn (array $row): array => $this->formatPublicRow($row), $rows);
 
         return [
             'items'      => $rows,

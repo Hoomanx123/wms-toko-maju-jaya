@@ -5,6 +5,7 @@ import {
   ArrowRight,
   ArrowUpRight,
   BarChart3,
+  CalendarClock,
   Check,
   ChevronRight,
   Layers,
@@ -21,9 +22,17 @@ import {
   formatNumber,
   todayIso,
 } from '../lib/api';
+import {
+  formatLiveDate,
+  formatLiveGreeting,
+  formatLiveTime,
+  formatMinuteKey,
+} from '../lib/clock';
+import { expiryPillClass, expiryStatusLabel } from '../lib/expiry';
 import type {
   AuthUser,
   DashboardSummary,
+  ExpiringItem,
   LowStockItem,
   PageKey,
   Pagination,
@@ -64,6 +73,9 @@ export function DashboardPage({
   const [lowStockItems, setLowStockItems] = useState<LowStockItem[]>(
     initialDashboard?.low_stock_items ?? [],
   );
+  const [expiringItems, setExpiringItems] = useState<ExpiringItem[]>(
+    initialDashboard?.expiring_items ?? [],
+  );
   const [activityRows, setActivityRows] = useState<TransactionRecord[]>([]);
   const [activityLoading, setActivityLoading] = useState(true);
   const [activityError, setActivityError] = useState<string | null>(null);
@@ -72,6 +84,22 @@ export function DashboardPage({
   const [trendLoading, setTrendLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
+  const [now, setNow] = useState<Date>(() => new Date());
+
+  useEffect(() => {
+    let lastKey = formatMinuteKey(new Date());
+    const timerId = window.setInterval(() => {
+      const current = new Date();
+      const nextKey = formatMinuteKey(current);
+      if (nextKey !== lastKey) {
+        lastKey = nextKey;
+        setNow(current);
+      }
+    }, 1000);
+
+    return () => window.clearInterval(timerId);
+  }, []);
+
   const isAdmin = user.role === 'admin';
   const hasValuation = isAdmin && summary.total_inventory_value !== undefined;
   const firstName = useMemo(() => {
@@ -79,33 +107,23 @@ export function DashboardPage({
     return trimmed ? trimmed.split(/\s+/)[0] : '';
   }, [user.name]);
 
-  const greeting = useMemo(() => {
-    const h = new Date().getHours();
-    const part = h < 11 ? 'pagi' : h < 15 ? 'siang' : h < 18 ? 'sore' : 'malam';
-    return firstName ? `Selamat ${part}, ${firstName}` : `Selamat ${part}`;
-  }, [firstName]);
-
-  const todayFormatted = useMemo(
-    () =>
-      new Intl.DateTimeFormat('id-ID', {
-        weekday: 'long',
-        day: 'numeric',
-        month: 'long',
-        year: 'numeric',
-      }).format(new Date()),
-    [],
-  );
+  const greeting = formatLiveGreeting(now, firstName);
+  const todayFormatted = formatLiveDate(now);
+  const timeFormatted = formatLiveTime(now);
 
   const loadSummaryAndLowStock = useCallback(async () => {
-    const [sumRes, lowRes] = await Promise.all([
-      apiRequest<Omit<DashboardSummary, 'low_stock_items'>>('items/summary'),
+    const [sumRes, lowRes, expRes] = await Promise.all([
+      apiRequest<Omit<DashboardSummary, 'low_stock_items' | 'expiring_items'>>('items/summary'),
       apiRequest<LowStockItem[]>('items/low-stock'),
+      apiRequest<ExpiringItem[]>('items/expiring'),
     ]);
     setSummary({
       ...sumRes.data,
       low_stock_items: lowRes.data,
+      expiring_items: expRes.data,
     });
     setLowStockItems(lowRes.data);
+    setExpiringItems(expRes.data);
   }, []);
 
   const loadActivity = useCallback(async () => {
@@ -136,7 +154,7 @@ export function DashboardPage({
   useEffect(() => {
     loadActivity();
     loadTrend();
-    if (!initialDashboard || initialDashboard.today_in === undefined) {
+    if (!initialDashboard || initialDashboard.today_in === undefined || initialDashboard.expiring_items === undefined) {
       loadSummaryAndLowStock().catch(() => {});
     }
   }, [initialDashboard, loadActivity, loadSummaryAndLowStock, loadTrend]);
@@ -170,6 +188,9 @@ export function DashboardPage({
   const lowTop = lowRanked.slice(0, 5);
   const lowMore = Math.max(0, lowRanked.length - lowTop.length);
   const hasLow = summary.low_stock_count > 0;
+  const expiredCount = summary.expired_count ?? 0;
+  const expiringSoonCount = summary.expiring_soon_count ?? 0;
+  const expiryAttentionTotal = expiredCount + expiringSoonCount;
 
   const flowStats = useMemo(() => {
     const qIn = summary.today_in ?? 0;
@@ -204,7 +225,9 @@ export function DashboardPage({
       <header className="dash-head">
         <div>
           <h1 className="dash-title">{greeting}</h1>
-          <p className="dash-date">{todayFormatted}</p>
+          <p className="dash-date dash-clock">
+            {todayFormatted} · <span className="dash-clock-time">{timeFormatted}</span>
+          </p>
         </div>
         <a href={appUrl('transactions/page')} className="btn btn-primary-ui cta-btn" onClick={handleTxNav}>
           <Plus size={16} strokeWidth={1.75} /> Catat transaksi
@@ -287,7 +310,7 @@ export function DashboardPage({
                       </h2>
                       <p className="panel-sub">Stok sudah mencapai batas minimum atau habis</p>
                     </div>
-                    <div>
+                    <div className="text-end flex-shrink-0">
                       <p className={`alert-count ${hasLow ? 'is-hot' : ''}`} data-count>
                         {formatNumber(summary.low_stock_count)}
                       </p>
@@ -444,6 +467,74 @@ export function DashboardPage({
                   </div>
                 </section>
       </div>
+
+      <section className="panel panel-wide" aria-labelledby="expiry-title">
+        <div className="panel-head">
+          <div>
+            <h2 className="panel-title d-flex align-items-center gap-2" id="expiry-title">
+              <CalendarClock size={17} strokeWidth={1.75} className={expiredCount > 0 ? 'text-danger' : 'text-warning'} />
+              <span>Peringatan kadaluarsa</span>
+            </h2>
+            <p className="panel-sub">Barang yang sudah kadaluarsa atau akan jatuh tempo dalam 30 hari</p>
+          </div>
+          <div className="d-flex flex-wrap align-items-center gap-2">
+            <span className={`pill ${expiredCount > 0 ? 'pill-low' : 'pill-ok'}`}>
+              Kadaluarsa: <span className="num">{formatNumber(expiredCount)}</span>
+            </span>
+            <span className={`pill ${expiringSoonCount > 0 ? 'pill-expiring' : 'pill-ok'}`}>
+              Segera: <span className="num">{formatNumber(expiringSoonCount)}</span>
+            </span>
+          </div>
+        </div>
+
+        {expiryAttentionTotal === 0 && expiringItems.length === 0 ? (
+          <div className="expiry-empty">
+            <Check size={16} strokeWidth={2} className="text-success flex-shrink-0" />
+            <span>Tidak ada barang yang kadaluarsa atau mendekati jatuh tempo dalam 30 hari.</span>
+          </div>
+        ) : (
+          <ul className="expiry-list">
+            {expiringItems.slice(0, 5).map((item, idx) => (
+              <li key={`${item.code}-${idx}`} className="expiry-row">
+                <div className="min-w-0">
+                  <div className="d-flex flex-wrap align-items-center gap-2">
+                    <span className="wms-code-chip num">{item.code}</span>
+                    <span className="fw-semibold text-truncate">{item.name}</span>
+                  </div>
+                  <div className="text-muted small mt-1">
+                    Stok <span className="num">{formatNumber(item.stock)}</span> {item.unit}
+                    {item.supplier_name ? ` · ${item.supplier_name}` : ''}
+                  </div>
+                </div>
+                <div className="expiry-row-right">
+                  <span className="num small text-muted text-nowrap">
+                    {item.expired_at ? formatDateId(item.expired_at) : '-'}
+                  </span>
+                  <span className={`pill ${expiryPillClass(item.expiry_status)}`}>
+                    {expiryStatusLabel(item.expiry_status, item.days_until_expiry)}
+                  </span>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+
+        <div className="panel-foot">
+          <a
+            href={appUrl('items/page')}
+            className="link-arrow"
+            onClick={(event) => {
+              if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) {
+                return;
+              }
+              event.preventDefault();
+              onNavigate('items');
+            }}
+          >
+            Kelola data barang <ArrowRight size={14} strokeWidth={1.5} />
+          </a>
+        </div>
+      </section>
 
       <section className="panel panel-wide" aria-labelledby="trend-title">
         <div className="panel-head">

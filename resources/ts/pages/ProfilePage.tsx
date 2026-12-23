@@ -1,7 +1,10 @@
-import { useEffect, useState, type FormEvent } from 'react';
-import { Eye, EyeOff, KeyRound, ShieldCheck, UserCheck } from 'lucide-react';
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
+import { Camera, Eye, EyeOff, KeyRound, ShieldCheck, Trash2, UserCheck, X } from 'lucide-react';
 import { ApiError, apiRequest, showToast } from '../lib/api';
 import type { AuthUser } from '../types';
+
+const ALLOWED_AVATAR_MIMES = ['image/jpeg', 'image/png', 'image/webp'];
+const MAX_AVATAR_BYTES = 2 * 1024 * 1024;
 
 interface ProfilePageProps {
   user: AuthUser;
@@ -11,6 +14,14 @@ interface ProfilePageProps {
 export function ProfilePage({ user, onUserUpdated }: ProfilePageProps) {
   const [name, setName] = useState(user.name);
   const [savingProfile, setSavingProfile] = useState(false);
+
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [previewDataUrl, setPreviewDataUrl] = useState<string | null>(null);
+  const [avatarBroken, setAvatarBroken] = useState(false);
+  const [avatarError, setAvatarError] = useState<string | null>(null);
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
+  const [deletingAvatar, setDeletingAvatar] = useState(false);
 
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -22,6 +33,12 @@ export function ProfilePage({ user, onUserUpdated }: ProfilePageProps) {
 
   const isAdmin = user.role === 'admin';
   const initial = (user.name || 'U').trim().charAt(0).toUpperCase();
+  const displayAvatarSrc = previewDataUrl || (!avatarBroken && user.avatar_url ? user.avatar_url : null);
+  const avatarBusy = uploadingAvatar || deletingAvatar;
+
+  useEffect(() => {
+    setAvatarBroken(false);
+  }, [user.avatar_url]);
 
   useEffect(() => {
     if (user.email) return;
@@ -33,6 +50,98 @@ export function ProfilePage({ user, onUserUpdated }: ProfilePageProps) {
       })
       .catch(() => {});
   }, [onUserUpdated, user.email]);
+
+  const clearSelectedAvatar = () => {
+    setSelectedFile(null);
+    setPreviewDataUrl(null);
+    setAvatarError(null);
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+    }
+  };
+
+  function handleAvatarPick(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setAvatarError(null);
+
+    if (!ALLOWED_AVATAR_MIMES.includes(file.type)) {
+      setAvatarError('Format foto harus JPG, PNG, atau WebP.');
+      e.target.value = '';
+      return;
+    }
+
+    if (file.size > MAX_AVATAR_BYTES) {
+      setAvatarError('Ukuran foto profil maksimal 2 MB.');
+      e.target.value = '';
+      return;
+    }
+
+    // CSP memblokir blob:, jadi preview lokal memakai data URL lewat FileReader.
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        setSelectedFile(file);
+        setPreviewDataUrl(reader.result);
+      } else {
+        setAvatarError('Preview gambar gagal dimuat.');
+      }
+    };
+    reader.onerror = () => {
+      setAvatarError('File gambar tidak dapat dibaca.');
+    };
+    reader.readAsDataURL(file);
+  }
+
+  async function handleAvatarUpload() {
+    if (!selectedFile) return;
+
+    setUploadingAvatar(true);
+    setAvatarError(null);
+    try {
+      const formData = new FormData();
+      formData.append('avatar', selectedFile);
+      const res = await apiRequest<{ user: AuthUser }>('profile/avatar', {
+        method: 'POST',
+        body: formData,
+      });
+      if (res.data?.user) {
+        onUserUpdated(res.data.user);
+      }
+      clearSelectedAvatar();
+      setAvatarBroken(false);
+      showToast(res.message || 'Foto profil berhasil diperbarui.', 'success');
+    } catch (err) {
+      const msg = err instanceof ApiError ? err.message : 'Gagal mengunggah foto profil.';
+      setAvatarError(msg);
+      showToast(msg, 'error');
+    } finally {
+      setUploadingAvatar(false);
+    }
+  }
+
+  async function handleAvatarDelete() {
+    setDeletingAvatar(true);
+    setAvatarError(null);
+    try {
+      const res = await apiRequest<{ user: AuthUser }>('profile/avatar', {
+        method: 'DELETE',
+      });
+      if (res.data?.user) {
+        onUserUpdated(res.data.user);
+      }
+      clearSelectedAvatar();
+      setAvatarBroken(false);
+      showToast(res.message || 'Foto profil berhasil dihapus.', 'success');
+    } catch (err) {
+      const msg = err instanceof ApiError ? err.message : 'Gagal menghapus foto profil.';
+      setAvatarError(msg);
+      showToast(msg, 'error');
+    } finally {
+      setDeletingAvatar(false);
+    }
+  }
 
   async function handleProfileSubmit(e: FormEvent) {
     e.preventDefault();
@@ -115,13 +224,99 @@ export function ProfilePage({ user, onUserUpdated }: ProfilePageProps) {
           </div>
 
           <div className="p-4 pt-3">
-            <div className="d-flex align-items-center gap-3 mb-4">
-              <span className={`topbar-user-avatar ${isAdmin ? 'avatar-admin' : 'avatar-staff'}`}>
-                {initial}
+            <div className="profile-avatar-row mb-4">
+              <span
+                className={`profile-avatar-lg ${isAdmin ? 'avatar-admin' : 'avatar-staff'} ${
+                  displayAvatarSrc ? 'has-image' : ''
+                }`}
+              >
+                {displayAvatarSrc ? (
+                  <img
+                    src={displayAvatarSrc}
+                    alt={`Foto profil ${user.name}`}
+                    className="avatar-img"
+                    onError={() => {
+                      if (previewDataUrl) {
+                        clearSelectedAvatar();
+                      } else {
+                        setAvatarBroken(true);
+                      }
+                    }}
+                  />
+                ) : (
+                  initial
+                )}
               </span>
-              <div>
+
+              <div className="profile-avatar-info">
                 <div className="fw-semibold">{user.name}</div>
-                <div className="text-muted small">{user.email || '-'}</div>
+                <div className="text-muted small mb-2">{user.email || '-'}</div>
+
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  className="d-none"
+                  aria-label="Pilih foto profil"
+                  onChange={handleAvatarPick}
+                />
+
+                <div className="profile-avatar-actions">
+                  {previewDataUrl ? (
+                    <>
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-primary-ui"
+                        disabled={avatarBusy}
+                        onClick={handleAvatarUpload}
+                      >
+                        <Camera size={14} strokeWidth={1.75} />
+                        <span>{uploadingAvatar ? 'Mengunggah…' : 'Simpan Foto'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-outline-secondary"
+                        disabled={avatarBusy}
+                        onClick={clearSelectedAvatar}
+                      >
+                        <X size={14} strokeWidth={1.75} />
+                        <span>Batal</span>
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-soft"
+                        disabled={avatarBusy}
+                        onClick={() => fileInputRef.current?.click()}
+                      >
+                        <Camera size={14} strokeWidth={1.75} />
+                        <span>Unggah Foto</span>
+                      </button>
+                      {user.avatar_url ? (
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-outline-danger"
+                          disabled={avatarBusy}
+                          onClick={handleAvatarDelete}
+                        >
+                          <Trash2 size={14} strokeWidth={1.75} />
+                          <span>{deletingAvatar ? 'Menghapus…' : 'Hapus Foto'}</span>
+                        </button>
+                      ) : null}
+                    </>
+                  )}
+                </div>
+
+                <div className="form-text mt-1">
+                  Format JPG, PNG, atau WebP (maks. 2 MB).
+                </div>
+                {avatarError ? (
+                  <div className="wms-hint is-err" role="alert">
+                    {avatarError}
+                  </div>
+                ) : null}
               </div>
             </div>
 
