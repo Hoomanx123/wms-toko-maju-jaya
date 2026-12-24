@@ -64,19 +64,24 @@ ServerSignature Off
 # ----------------------------------------------------------------------
 # Kompresi teks & aset web (kecualikan format terkompresi/woff2)
 # ----------------------------------------------------------------------
-<IfModule mod_deflate.c>
-	<IfModule mod_setenvif.c>
-		SetEnvIfNoCase Request_URI "\.(?:gif|jpe?g|png|webp|woff2|ico|zip|gz)$" no-gzip dont-vary
+<IfModule mod_filter.c>
+	<IfModule mod_deflate.c>
+		<IfModule mod_setenvif.c>
+			SetEnvIfNoCase Request_URI "\.(?:gif|jpe?g|png|webp|woff2|ico|zip|gz)$" no-gzip dont-vary
+		</IfModule>
+		AddOutputFilterByType DEFLATE text/html text/plain text/css application/javascript text/javascript application/json image/svg+xml
+		<IfModule mod_headers.c>
+			Header merge Vary Accept-Encoding
+		</IfModule>
 	</IfModule>
-	AddOutputFilterByType DEFLATE text/html text/plain text/css application/javascript text/javascript application/json image/svg+xml
-	<IfModule mod_headers.c>
-		Header merge Vary Accept-Encoding
-	</IfModule>
-</IfModule>
 
-<IfModule mod_brotli.c>
-	<IfModule mod_setenvif.c>
-		SetEnvIfNoCase Request_URI "\.(?:gif|jpe?g|png|webp|woff2|ico|zip|gz)$" no-brotli
+	<IfModule mod_brotli.c>
+		<IfModule mod_setenvif.c>
+			SetEnvIfNoCase Request_URI "\.(?:gif|jpe?g|png|webp|woff2|ico|zip|gz)$" no-brotli
+		</IfModule>
+		AddOutputFilterByType BROTLI_COMPRESS text/html text/plain text/css application/javascript text/javascript application/json image/svg+xml
+		<IfModule mod_headers.c>
+			Header merge Vary Accept-Encoding
+		</IfModule>
 	</IfModule>
-	AddOutputFilterByType BROTLI_COMPRESS text/html text/plain text/css application/javascript text/javascript application/json image/svg+xml
 </IfModule>
