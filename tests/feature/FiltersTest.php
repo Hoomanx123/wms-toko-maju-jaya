@@ -108,13 +108,33 @@ class FiltersTest extends GudangFeatureTestCase
         $result   = $this->get('login');
         $response = $result->response();
 
-        $this->assertNotEmpty($response->getHeaderLine('X-Content-Type-Options'));
-        $this->assertNotEmpty($response->getHeaderLine('X-Frame-Options'));
+        $this->assertSame('nosniff', $response->getHeaderLine('X-Content-Type-Options'));
+        $this->assertSame('DENY', $response->getHeaderLine('X-Frame-Options'));
+        $this->assertSame('same-origin', $response->getHeaderLine('Referrer-Policy'));
+        $this->assertSame('noopen', $response->getHeaderLine('X-Download-Options'));
+        $this->assertSame('none', $response->getHeaderLine('X-Permitted-Cross-Domain-Policies'));
         $this->assertTrue($response->getCSP()->enabled());
 
         $response->getCSP()->finalize($response);
         $cspHeader = $response->getHeaderLine('Content-Security-Policy');
         $this->assertStringContainsString("default-src 'self'", $cspHeader);
         $this->assertStringContainsString("object-src 'none'", $cspHeader);
+        $this->assertStringContainsString("frame-ancestors 'none'", $cspHeader);
+    }
+
+    public function testPenolakan403TercatatDiSecurityAuditLogs(): void
+    {
+        $this->asStaff()->get('users')->assertStatus(403);
+
+        $log = $this->db->table('security_audit_logs')
+            ->where('action', 'auth.access.denied')
+            ->where('actor_user_id', 2)
+            ->orderBy('id', 'DESC')
+            ->get()
+            ->getRowArray();
+
+        $this->assertNotNull($log);
+        $this->assertSame('route', $log['target_type']);
+        $this->assertStringContainsString('users', (string) $log['target_id']);
     }
 }

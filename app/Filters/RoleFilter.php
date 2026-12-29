@@ -2,6 +2,7 @@
 
 namespace App\Filters;
 
+use App\Models\SecurityAuditLogModel;
 use CodeIgniter\HTTP\RequestInterface;
 
 /**
@@ -24,6 +25,16 @@ class RoleFilter extends ApiFilter
         $allowed = is_array($arguments) ? $arguments : [];
 
         if (! in_array($role, $allowed, true)) {
+            $actorId = ctype_digit((string) $id) && (int) $id > 0 ? (int) $id : null;
+            model(SecurityAuditLogModel::class)->record(
+                'auth.access.denied',
+                $actorId,
+                'route',
+                $request->getUri()->getPath(),
+                ['method' => strtoupper($request->getMethod()), 'role' => $role],
+                $request->getIPAddress()
+            );
+
             return $this->deny(403, 'Anda tidak memiliki hak akses untuk aksi ini.');
         }
 

@@ -29,9 +29,11 @@ class Auth extends ApiController
      */
     private const DUMMY_HASH = '$2y$10$ryw5D2deoPqmzSALKanR9Ox7jZXpRztWzWtyVOV/yovbRduExnJPy';
 
-    private const LOGIN_PER_EMAIL = 5;   // percobaan per menit untuk satu IP + email
-    private const LOGIN_PER_IP    = 30;  // percobaan per menit untuk satu IP
-    private const REGISTER_PER_IP = 10;  // pendaftaran per jam untuk satu IP
+    private const LOGIN_PER_EMAIL    = 5;   // percobaan per menit untuk satu IP + email
+    private const LOGIN_PER_IP       = 30;  // percobaan per menit untuk satu IP
+    private const REGISTER_PER_IP    = 10;  // pendaftaran per jam untuk satu IP
+    private const PASSWORD_PER_USER  = 5;   // percobaan ubah password per menit per user + IP
+    private const AVATAR_PER_USER    = 10;  // aksi upload/hapus avatar per menit per user + IP
 
     private UserModel $users;
 
@@ -61,7 +63,9 @@ class Auth extends ApiController
         $keyIp    = 'login_ip_' . md5($ip);
         $throttle = service('throttler');
 
-        if (! $throttle->check($keyEmail, self::LOGIN_PER_EMAIL, MINUTE) || ! $throttle->check($keyIp, self::LOGIN_PER_IP, MINUTE)) {
+        $okEmail = $throttle->check($keyEmail, self::LOGIN_PER_EMAIL, MINUTE);
+        $okIp    = $throttle->check($keyIp, self::LOGIN_PER_IP, MINUTE);
+        if (! $okEmail || ! $okIp) {
             $this->auditSecurity('auth.login.throttled', 'user', null, ['email' => $email], null);
 
             return $this->failure('Terlalu banyak percobaan login. Coba lagi beberapa saat lagi.', 429)
@@ -112,7 +116,10 @@ class Auth extends ApiController
 
         $throttle = service('throttler');
         if (! $throttle->check('register_' . md5($this->request->getIPAddress()), self::REGISTER_PER_IP, HOUR)) {
-            return $this->failure('Terlalu banyak pendaftaran dari alamat ini. Coba lagi nanti.', 429);
+            $this->auditSecurity('auth.register.throttled', 'user', null, [], null);
+
+            return $this->failure('Terlalu banyak pendaftaran dari alamat ini. Coba lagi nanti.', 429)
+                ->setHeader('Retry-After', (string) max(1, $throttle->getTokenTime()));
         }
 
         // Whitelist field. Kunci `role` dari input TIDAK pernah dibaca.
@@ -228,13 +235,26 @@ class Auth extends ApiController
             return $this->failure('Data password tidak valid.', 422, $this->validator->getErrors());
         }
 
-        $userId = $this->currentUserId();
-        $user   = $this->users->find($userId);
+        $userId      = $this->currentUserId();
+        $throttle    = service('throttler');
+        $passwordKey = 'pwd_' . $userId . '_' . md5($this->request->getIPAddress());
+        if (! $throttle->check($passwordKey, self::PASSWORD_PER_USER, MINUTE)) {
+            $this->auditSecurity('auth.password.throttled', 'user', $userId, [], $userId);
+
+            return $this->failure('Terlalu banyak percobaan ubah password. Coba lagi beberapa saat lagi.', 429)
+                ->setHeader('Retry-After', (string) max(1, $throttle->getTokenTime()));
+        }
+
+        $user = $this->users->find($userId);
         if ($user === null || ! password_verify($payload['current_password'], (string) $user['password'])) {
+            $this->auditSecurity('auth.password.failed', 'user', $userId, [], $userId);
+
             return $this->failure('Password saat ini tidak sesuai.', 422, [
                 'current_password' => 'Password saat ini salah.',
             ]);
         }
+
+        $throttle->remove($passwordKey);
 
         if ($this->users->update($userId, ['password' => $payload['new_password']]) === false) {
             return $this->failure('Password baru gagal disimpan.', 422, $this->users->errors());
@@ -291,6 +311,11 @@ class Auth extends ApiController
             return $denied;
         }
 
+        $userId = $this->currentUserId();
+        if ($limited = $this->checkAvatarThrottle($userId, 'upload')) {
+            return $limited;
+        }
+
         $file = $this->request->getFile('avatar');
         if ($file === null) {
             return $this->failure('File foto profil wajib dipilih.', 422, [
@@ -301,12 +326,15 @@ class Auth extends ApiController
         $service = new AvatarService();
         $result  = $service->store($file);
         if (! $result['ok']) {
+            $this->auditSecurity('auth.avatar.rejected', 'user', $userId, [
+                'reason' => $result['message'],
+            ], $userId);
+
             return $this->failure($result['message'], 422, [
                 'avatar' => $result['message'],
             ]);
         }
 
-        $userId  = $this->currentUserId();
         $oldPath = $this->users->getAvatarPath($userId);
 
         if (! $this->users->setAvatarPath($userId, $result['filename'])) {
@@ -334,7 +362,11 @@ class Auth extends ApiController
             return $denied;
         }
 
-        $userId  = $this->currentUserId();
+        $userId = $this->currentUserId();
+        if ($limited = $this->checkAvatarThrottle($userId, 'delete')) {
+            return $limited;
+        }
+
         $oldPath = $this->users->getAvatarPath($userId);
 
         if (! $this->users->setAvatarPath($userId, null)) {
@@ -365,6 +397,20 @@ class Auth extends ApiController
         $flag = filter_var(env('auth.allowRegistration', false), FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
 
         return $flag ?? false;
+    }
+
+    private function checkAvatarThrottle(int $userId, string $action): ?ResponseInterface
+    {
+        $throttle = service('throttler');
+        $key      = 'avatar_' . $userId . '_' . md5($this->request->getIPAddress());
+        if (! $throttle->check($key, self::AVATAR_PER_USER, MINUTE)) {
+            $this->auditSecurity('auth.avatar.throttled', 'user', $userId, ['operation' => $action], $userId);
+
+            return $this->failure('Terlalu banyak permintaan foto profil. Coba lagi beberapa saat lagi.', 429)
+                ->setHeader('Retry-After', (string) max(1, $throttle->getTokenTime()));
+        }
+
+        return null;
     }
 
     /** Nilai teks aman: bukan string (misalnya array dari input nakal) menjadi string kosong. */

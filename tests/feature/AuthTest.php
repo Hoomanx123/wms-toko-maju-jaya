@@ -281,4 +281,58 @@ class AuthTest extends GudangFeatureTestCase
             'password' => 'RahasiaBaru123',
         ])->assertStatus(200);
     }
+
+    public function testRegisterDibatasiSetelahSepuluhPercobaan(): void
+    {
+        for ($i = 1; $i <= 10; $i++) {
+            $this->post('register', $this->validRegistration([
+                'email' => "user{$i}@majujaya.test",
+            ]))->assertStatus(201);
+        }
+
+        $blocked = $this->post('register', $this->validRegistration([
+            'email' => 'user11@majujaya.test',
+        ]));
+        $blocked->assertStatus(429);
+        $this->assertNotEmpty($blocked->response()->getHeaderLine('Retry-After'));
+
+        $log = $this->db->table('security_audit_logs')
+            ->where('action', 'auth.register.throttled')
+            ->orderBy('id', 'DESC')
+            ->get()
+            ->getRowArray();
+        $this->assertNotNull($log);
+    }
+
+    public function testUpdatePasswordDibatasiDanGagalTercatatDiAuditLog(): void
+    {
+        for ($i = 1; $i <= 5; $i++) {
+            $this->asStaff()->post('profile/password', [
+                'current_password'     => 'salah-' . $i,
+                'new_password'         => 'RahasiaBaru123',
+                'new_password_confirm' => 'RahasiaBaru123',
+            ])->assertStatus(422);
+        }
+
+        $failedLogs = $this->db->table('security_audit_logs')
+            ->where('action', 'auth.password.failed')
+            ->where('actor_user_id', 2)
+            ->countAllResults();
+        $this->assertSame(5, $failedLogs);
+
+        $blocked = $this->asStaff()->post('profile/password', [
+            'current_password'     => $this->testStaffPassword,
+            'new_password'         => 'RahasiaBaru123',
+            'new_password_confirm' => 'RahasiaBaru123',
+        ]);
+        $blocked->assertStatus(429);
+        $this->assertNotEmpty($blocked->response()->getHeaderLine('Retry-After'));
+
+        $throttledLog = $this->db->table('security_audit_logs')
+            ->where('action', 'auth.password.throttled')
+            ->where('actor_user_id', 2)
+            ->get()
+            ->getRowArray();
+        $this->assertNotNull($throttledLog);
+    }
 }

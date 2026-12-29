@@ -86,12 +86,22 @@ const notyfInstance = new Notyf({
   ],
 });
 
+function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 export function showToast(message: string, type: 'success' | 'error' = 'success'): void {
   if (!message) return;
+  const safeMessage = escapeHtml(message);
   if (type === 'error') {
-    notyfInstance.error(message);
+    notyfInstance.error(safeMessage);
   } else {
-    notyfInstance.success(message);
+    notyfInstance.success(safeMessage);
   }
 }
 

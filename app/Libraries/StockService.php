@@ -3,8 +3,10 @@
 namespace App\Libraries;
 
 use App\Models\ItemModel;
+use App\Models\SecurityAuditLogModel;
 use App\Models\StockTransactionModel;
 use CodeIgniter\Database\BaseConnection;
+use CodeIgniter\HTTP\IncomingRequest;
 use DateTimeImmutable;
 use Throwable;
 
@@ -395,6 +397,26 @@ class StockService
                 return $this->failure(500, 'Riwayat stock opname gagal disimpan.');
             }
 
+            $txId    = (int) $this->db->insertID();
+            $request = service('request');
+            $ip      = $request instanceof IncomingRequest ? $request->getIPAddress() : null;
+            model(SecurityAuditLogModel::class)->record(
+                'stock.opname',
+                $userId,
+                'item',
+                $itemId,
+                [
+                    'transaction_id' => $txId,
+                    'code'           => $item['code'],
+                    'type'           => $type,
+                    'quantity'       => $quantity,
+                    'stock_before'   => $before,
+                    'stock_after'    => $actualStock,
+                    'reason'         => $reason,
+                ],
+                $ip
+            );
+
             $lowStock = $actualStock <= (int) $item['min_stock'];
 
             return [
@@ -406,7 +428,7 @@ class StockService
                 'errors'  => [],
                 'data'    => [
                     'transaction' => [
-                        'id'               => (int) $this->db->insertID(),
+                        'id'               => $txId,
                         'item_id'          => $itemId,
                         'user_id'          => $userId,
                         'type'             => $type,

@@ -196,6 +196,12 @@ class AvatarService
 
         $reencoded = $this->reencodeWithGd($tempPath, $destPath, $mime);
         if (! $reencoded) {
+            if (defined('ENVIRONMENT') && ENVIRONMENT === 'production') {
+                @unlink($destPath);
+
+                return ['ok' => false, 'message' => 'Pemrosesan keamanan foto profil gagal. Pastikan ekstensi GD aktif dan file valid.'];
+            }
+
             try {
                 $moved = $fallbackMover($this->baseDir, $filename);
             } catch (\Throwable) {

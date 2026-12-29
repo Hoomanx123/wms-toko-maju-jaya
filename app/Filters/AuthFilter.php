@@ -28,12 +28,22 @@ class AuthFilter extends ApiFilter
         $user = model(UserModel::class)->select('id, name, email, role, session_version')->find((int) $id);
 
         if ($user === null) {
+            log_message('warning', 'AuthFilter menolak sesi akun tidak ditemukan (user_id={id}, ip={ip}, path={path})', [
+                'id'   => (int) $id,
+                'ip'   => $request->getIPAddress(),
+                'path' => $request->getUri()->getPath(),
+            ]);
             $session->destroy();
 
             return $this->denyOrRedirect($arguments, 'Sesi tidak valid. Silakan login kembali.');
         }
 
         if (! $session->has('session_version') || (int) $session->get('session_version') !== (int) ($user['session_version'] ?? 1)) {
+            log_message('warning', 'AuthFilter menolak sesi version tidak cocok (user_id={id}, ip={ip}, path={path})', [
+                'id'   => (int) $id,
+                'ip'   => $request->getIPAddress(),
+                'path' => $request->getUri()->getPath(),
+            ]);
             $session->destroy();
 
             return $this->denyOrRedirect($arguments, 'Sesi Anda telah berakhir atau perlu login ulang. Silakan login kembali.');

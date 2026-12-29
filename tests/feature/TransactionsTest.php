@@ -296,6 +296,18 @@ final class TransactionsTest extends GudangFeatureTestCase
         $this->assertSame(3, (int) $upData['transaction']['quantity']);
         $this->assertSame(34, (int) $upData['transaction']['stock_before']);
         $this->assertSame(37, (int) $upData['transaction']['stock_after']);
+
+        $audit = $this->db->table('security_audit_logs')
+            ->where('action', 'stock.opname')
+            ->where('target_id', (string) $id)
+            ->orderBy('id', 'DESC')
+            ->get()
+            ->getRowArray();
+        $this->assertNotNull($audit);
+        $meta = json_decode((string) $audit['metadata_json'], true);
+        $this->assertSame(34, (int) $meta['stock_before']);
+        $this->assertSame(37, (int) $meta['stock_after']);
+        $this->assertSame(3, (int) $meta['quantity']);
     }
 
     public function testFilterJenisMutasiPencarianEksporCsvDanTren(): void
@@ -337,6 +349,31 @@ final class TransactionsTest extends GudangFeatureTestCase
         $csvRes->assertStatus(200);
         $this->assertStringStartsWith("\xEF\xBB\xBF", $csvRes->response()->getBody());
         $this->assertStringContainsString('Nota Supplier XYZ', $csvRes->response()->getBody());
+    }
+
+    public function testEksporCsvMenetralkanFormulaInjectionDanMempertahankanAngkaNegatif(): void
+    {
+        $today = date('Y-m-d');
+        foreach (['=CMD|\' /C calc\'!A0', '+1+1', '@SUM(A1:A2)', '-5'] as $note) {
+            $this->asStaff()->post('transactions', [
+                'item_id'          => 1,
+                'type'             => 'in',
+                'quantity'         => 1,
+                'transaction_date' => $today,
+                'notes'            => $note,
+            ])->assertStatus(201);
+        }
+
+        $csvRes = $this->asAdmin()->get('transactions/export');
+        $csvRes->assertStatus(200);
+        $body = (string) $csvRes->response()->getBody();
+        $this->assertSame('nosniff', $csvRes->response()->getHeaderLine('X-Content-Type-Options'));
+
+        $this->assertStringContainsString("'=CMD|", $body);
+        $this->assertStringContainsString("'+1+1", $body);
+        $this->assertStringContainsString("'@SUM(A1:A2)", $body);
+        $this->assertStringContainsString(',-5', $body);
+        $this->assertStringNotContainsString(",'-5", $body);
     }
 
     private function sorted(array $a): array

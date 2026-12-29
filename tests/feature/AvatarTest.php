@@ -17,6 +17,8 @@ final class AvatarTest extends GudangFeatureTestCase
     protected function setUp(): void
     {
         parent::setUp();
+        \Config\Services::resetSingle('throttler');
+        cache()->clean();
         $this->tempDir = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'mj_avatar_test_' . bin2hex(random_bytes(4));
         mkdir($this->tempDir, 0750, true);
     }
@@ -132,6 +134,55 @@ final class AvatarTest extends GudangFeatureTestCase
         $this->assertNull($users->getAvatarPath(2));
         $this->assertNull($writableService->resolveSafePath($stored['filename']));
         $this->asStaff()->get('profile/avatar')->assertStatus(404);
+    }
+
+    public function testUploadAvatarDibatasiDanPenolakanTercatatDiAuditLog(): void
+    {
+        $fakePng      = $this->writeTempFile('.png', "<?php echo 'x'; ?>");
+        $superglobals = service('superglobals');
+        $prevFiles    = $superglobals->getFilesArray();
+        $superglobals->setFilesArray([
+            'avatar' => [
+                'name'     => 'fake.png',
+                'type'     => 'image/png',
+                'tmp_name' => $fakePng,
+                'error'    => UPLOAD_ERR_OK,
+                'size'     => filesize($fakePng),
+            ],
+        ]);
+        try {
+            $res = $this->asStaff()->post('profile/avatar', []);
+            $this->assertSame(422, $res->response()->getStatusCode());
+            $this->assertStringNotContainsString('wajib dipilih', $res->response()->getBody());
+        } finally {
+            $superglobals->setFilesArray($prevFiles);
+        }
+
+        $rejectedLog = $this->db->table('security_audit_logs')
+            ->where('action', 'auth.avatar.rejected')
+            ->where('actor_user_id', 2)
+            ->orderBy('id', 'DESC')
+            ->get()
+            ->getRowArray();
+        $this->assertNotNull($rejectedLog);
+
+        $service = new AvatarService($this->tempDir);
+        $this->assertFalse($service->storeLocalFile($fakePng)['ok']);
+
+        for ($i = 2; $i <= 10; $i++) {
+            $this->asStaff()->post('profile/avatar', [])->assertStatus(422);
+        }
+
+        $blocked = $this->asStaff()->post('profile/avatar', []);
+        $blocked->assertStatus(429);
+        $this->assertNotEmpty($blocked->response()->getHeaderLine('Retry-After'));
+
+        $throttledLog = $this->db->table('security_audit_logs')
+            ->where('action', 'auth.avatar.throttled')
+            ->where('actor_user_id', 2)
+            ->get()
+            ->getRowArray();
+        $this->assertNotNull($throttledLog);
     }
 
     private function writeTempFile(string $ext, string|false $bytes): string

@@ -151,7 +151,7 @@ class ContentSecurityPolicy extends BaseConfig
      *
      * @var list<string>|string|null
      */
-    public $frameAncestors = 'self';
+    public $frameAncestors = 'none';
 
     /**
      * The frame-src directive restricts the URLs which may

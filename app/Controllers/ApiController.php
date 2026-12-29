@@ -117,6 +117,8 @@ abstract class ApiController extends BaseController
         $key      = 'export_' . $bucket . '_' . $this->currentUserId() . '_' . md5($this->request->getIPAddress());
 
         if (! $throttle->check($key, $limit, MINUTE)) {
+            $this->auditSecurity('export.throttled', 'export', null, ['bucket' => $bucket]);
+
             return $this->failure('Terlalu banyak permintaan ekspor. Coba lagi beberapa saat lagi.', 429)
                 ->setHeader('Retry-After', (string) max(1, $throttle->getTokenTime()));
         }

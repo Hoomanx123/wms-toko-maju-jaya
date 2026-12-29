@@ -1,70 +1,70 @@
 {
-  "_ConfirmDeleteModal-D_F55wTm.js": {
-    "file": "assets/ConfirmDeleteModal-D_F55wTm.js",
+  "_ConfirmDeleteModal-Dsl6VQOB.js": {
+    "file": "assets/ConfirmDeleteModal-Dsl6VQOB.js",
     "name": "ConfirmDeleteModal",
     "imports": [
       "resources/ts/main.tsx",
-      "_triangle-alert-C1uTV1q0.js"
+      "_triangle-alert-BqhZdk-K.js"
     ]
   },
-  "_Pagination-BP5okd-6.js": {
-    "file": "assets/Pagination-BP5okd-6.js",
+  "_Pagination-Gjd3gEWD.js": {
+    "file": "assets/Pagination-Gjd3gEWD.js",
     "name": "Pagination",
     "imports": [
       "resources/ts/main.tsx"
     ]
   },
-  "_download-DyeAPJbV.js": {
-    "file": "assets/download-DyeAPJbV.js",
+  "_download-BI4KeY5i.js": {
+    "file": "assets/download-BI4KeY5i.js",
     "name": "download",
     "imports": [
       "resources/ts/main.tsx"
     ]
   },
-  "_key-round-D_9xY6RG.js": {
-    "file": "assets/key-round-D_9xY6RG.js",
+  "_key-round-BvyBK7Bu.js": {
+    "file": "assets/key-round-BvyBK7Bu.js",
     "name": "key-round",
     "imports": [
       "resources/ts/main.tsx"
     ]
   },
-  "_rotate-ccw-BmtZUpcK.js": {
-    "file": "assets/rotate-ccw-BmtZUpcK.js",
+  "_rotate-ccw-C6jsNvaa.js": {
+    "file": "assets/rotate-ccw-C6jsNvaa.js",
     "name": "rotate-ccw",
     "imports": [
       "resources/ts/main.tsx"
     ]
   },
-  "_square-pen-Cls64BMU.js": {
-    "file": "assets/square-pen-Cls64BMU.js",
+  "_square-pen-DmEY2J_o.js": {
+    "file": "assets/square-pen-DmEY2J_o.js",
     "name": "square-pen",
     "imports": [
       "resources/ts/main.tsx"
     ]
   },
-  "_trash-2-dZRHAx5Z.js": {
-    "file": "assets/trash-2-dZRHAx5Z.js",
+  "_trash-2-C5MVUvwG.js": {
+    "file": "assets/trash-2-C5MVUvwG.js",
     "name": "trash-2",
     "imports": [
       "resources/ts/main.tsx"
     ]
   },
-  "_triangle-alert-C1uTV1q0.js": {
-    "file": "assets/triangle-alert-C1uTV1q0.js",
+  "_triangle-alert-BqhZdk-K.js": {
+    "file": "assets/triangle-alert-BqhZdk-K.js",
     "name": "triangle-alert",
     "imports": [
       "resources/ts/main.tsx"
     ]
   },
-  "_x-DuchHyUS.js": {
-    "file": "assets/x-DuchHyUS.js",
+  "_x-Bm446vhi.js": {
+    "file": "assets/x-Bm446vhi.js",
     "name": "x",
     "imports": [
       "resources/ts/main.tsx"
     ]
   },
   "resources/ts/main.tsx": {
-    "file": "assets/main-Co2nixgg.js",
+    "file": "assets/main-Dc-DYmiR.js",
     "name": "main",
     "src": "resources/ts/main.tsx",
     "isEntry": true,
@@ -81,89 +81,89 @@
     ]
   },
   "resources/ts/pages/ItemsPage.tsx": {
-    "file": "assets/ItemsPage-BXPSqBTf.js",
+    "file": "assets/ItemsPage-DFVrocLV.js",
     "name": "ItemsPage",
     "src": "resources/ts/pages/ItemsPage.tsx",
     "isDynamicEntry": true,
     "imports": [
       "resources/ts/main.tsx",
-      "_ConfirmDeleteModal-D_F55wTm.js",
-      "_Pagination-BP5okd-6.js",
-      "_download-DyeAPJbV.js",
-      "_x-DuchHyUS.js",
-      "_rotate-ccw-BmtZUpcK.js",
-      "_square-pen-Cls64BMU.js",
-      "_trash-2-dZRHAx5Z.js",
-      "_triangle-alert-C1uTV1q0.js"
+      "_ConfirmDeleteModal-Dsl6VQOB.js",
+      "_Pagination-Gjd3gEWD.js",
+      "_download-BI4KeY5i.js",
+      "_x-Bm446vhi.js",
+      "_rotate-ccw-C6jsNvaa.js",
+      "_square-pen-DmEY2J_o.js",
+      "_trash-2-C5MVUvwG.js",
+      "_triangle-alert-BqhZdk-K.js"
     ]
   },
   "resources/ts/pages/MasterDataPage.tsx": {
-    "file": "assets/MasterDataPage-BUUYDTEI.js",
+    "file": "assets/MasterDataPage-CGQ7shYV.js",
     "name": "MasterDataPage",
     "src": "resources/ts/pages/MasterDataPage.tsx",
     "isDynamicEntry": true,
     "imports": [
       "resources/ts/main.tsx",
-      "_ConfirmDeleteModal-D_F55wTm.js",
-      "_Pagination-BP5okd-6.js",
-      "_x-DuchHyUS.js",
-      "_rotate-ccw-BmtZUpcK.js",
-      "_square-pen-Cls64BMU.js",
-      "_trash-2-dZRHAx5Z.js",
-      "_triangle-alert-C1uTV1q0.js"
+      "_ConfirmDeleteModal-Dsl6VQOB.js",
+      "_Pagination-Gjd3gEWD.js",
+      "_x-Bm446vhi.js",
+      "_rotate-ccw-C6jsNvaa.js",
+      "_square-pen-DmEY2J_o.js",
+      "_trash-2-C5MVUvwG.js",
+      "_triangle-alert-BqhZdk-K.js"
     ]
   },
   "resources/ts/pages/ProfilePage.tsx": {
-    "file": "assets/ProfilePage-D3yVCu2R.js",
+    "file": "assets/ProfilePage-z35eeQjf.js",
     "name": "ProfilePage",
     "src": "resources/ts/pages/ProfilePage.tsx",
     "isDynamicEntry": true,
     "imports": [
       "resources/ts/main.tsx",
-      "_x-DuchHyUS.js",
-      "_trash-2-dZRHAx5Z.js",
-      "_key-round-D_9xY6RG.js"
+      "_x-Bm446vhi.js",
+      "_trash-2-C5MVUvwG.js",
+      "_key-round-BvyBK7Bu.js"
     ]
   },
   "resources/ts/pages/ReportsPage.tsx": {
-    "file": "assets/ReportsPage-Dw9IoHZt.js",
+    "file": "assets/ReportsPage-DoNMfCR3.js",
     "name": "ReportsPage",
     "src": "resources/ts/pages/ReportsPage.tsx",
     "isDynamicEntry": true,
     "imports": [
       "resources/ts/main.tsx",
-      "_Pagination-BP5okd-6.js",
-      "_download-DyeAPJbV.js",
-      "_triangle-alert-C1uTV1q0.js"
+      "_Pagination-Gjd3gEWD.js",
+      "_download-BI4KeY5i.js",
+      "_triangle-alert-BqhZdk-K.js"
     ]
   },
   "resources/ts/pages/TransactionsPage.tsx": {
-    "file": "assets/TransactionsPage-CSIt5y_e.js",
+    "file": "assets/TransactionsPage-BPhShfEE.js",
     "name": "TransactionsPage",
     "src": "resources/ts/pages/TransactionsPage.tsx",
     "isDynamicEntry": true,
     "imports": [
       "resources/ts/main.tsx",
-      "_Pagination-BP5okd-6.js",
-      "_x-DuchHyUS.js",
-      "_download-DyeAPJbV.js",
-      "_rotate-ccw-BmtZUpcK.js"
+      "_Pagination-Gjd3gEWD.js",
+      "_x-Bm446vhi.js",
+      "_download-BI4KeY5i.js",
+      "_rotate-ccw-C6jsNvaa.js"
     ]
   },
   "resources/ts/pages/UsersPage.tsx": {
-    "file": "assets/UsersPage-CowrSmEy.js",
+    "file": "assets/UsersPage-ByYMA6AE.js",
     "name": "UsersPage",
     "src": "resources/ts/pages/UsersPage.tsx",
     "isDynamicEntry": true,
     "imports": [
       "resources/ts/main.tsx",
-      "_ConfirmDeleteModal-D_F55wTm.js",
-      "_Pagination-BP5okd-6.js",
-      "_x-DuchHyUS.js",
-      "_rotate-ccw-BmtZUpcK.js",
-      "_key-round-D_9xY6RG.js",
-      "_trash-2-dZRHAx5Z.js",
-      "_triangle-alert-C1uTV1q0.js"
+      "_ConfirmDeleteModal-Dsl6VQOB.js",
+      "_Pagination-Gjd3gEWD.js",
+      "_x-Bm446vhi.js",
+      "_rotate-ccw-C6jsNvaa.js",
+      "_key-round-BvyBK7Bu.js",
+      "_trash-2-C5MVUvwG.js",
+      "_triangle-alert-BqhZdk-K.js"
     ]
   }
 }
